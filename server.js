@@ -79,6 +79,7 @@ io.on("connection", socket => {
         };
     });
 
+    // DIVIDIRSE
     socket.on("split", () => {
         const p = players[socket.id];
         if (!p || p.divisions >= 6) return;
@@ -117,11 +118,13 @@ io.on("connection", socket => {
         }
     });
 
+    // DISPARAR BOLITAS CON W
     socket.on("shootFood", () => {
         const p = players[socket.id];
         if (!p) return;
 
         const now = Date.now();
+
         if (now - p.lastFood < 150) return;
 
         p.lastFood = now;
@@ -131,10 +134,12 @@ io.on("connection", socket => {
             const dy = p.target.y - cell.y;
             const distance = Math.sqrt(dx * dx + dy * dy) || 1;
 
+            const launchDistance = Math.sqrt(cell.mass) * 3 + 25;
+
             foods.push({
                 id: Math.random().toString(36).slice(2),
-                x: cell.x + (dx / distance) * 35,
-                y: cell.y + (dy / distance) * 35,
+                x: cell.x + (dx / distance) * launchDistance,
+                y: cell.y + (dy / distance) * launchDistance,
                 mass: 3,
                 vx: (dx / distance) * 10,
                 vy: (dy / distance) * 10
@@ -148,13 +153,25 @@ io.on("connection", socket => {
     });
 });
 
+// ACTUALIZACIÓN DEL JUEGO
 setInterval(() => {
     const now = Date.now();
+
+    // MOVIMIENTO DE LAS BOLITAS DISPARADAS
+    for (const food of foods) {
+        if (food.vx || food.vy) {
+            food.x += food.vx || 0;
+            food.y += food.vy || 0;
+
+            food.vx = (food.vx || 0) * 0.94;
+            food.vy = (food.vy || 0) * 0.94;
+        }
+    }
 
     for (const id in players) {
         const p = players[id];
 
-        // MOVIMIENTO
+        // MOVIMIENTO DE LAS BOLAS
         for (const cell of p.cells) {
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
@@ -194,7 +211,7 @@ setInterval(() => {
             }
         }
 
-        // EVITAR QUE LAS BOLAS SE ATRAVIESEN Y SE MONTEN
+        // SEPARAR LAS BOLAS DURANTE EL MINUTO
         for (let vuelta = 0; vuelta < 3; vuelta++) {
             for (let i = 0; i < p.cells.length; i++) {
                 for (let j = i + 1; j < p.cells.length; j++) {
@@ -211,19 +228,27 @@ setInterval(() => {
 
                     if (distance === 0) {
                         const angle = (i + j + 1) * 2.4;
+
                         b.x += Math.cos(angle);
                         b.y += Math.sin(angle);
+
                         distance = 1;
                     }
 
                     const locked =
-                        now < Math.max(a.mergeAt || 0, b.mergeAt || 0);
+                        now < Math.max(
+                            a.mergeAt || 0,
+                            b.mergeAt || 0
+                        );
 
                     if (locked) {
-                        const minimumDistance = radiusA + radiusB + 3;
+                        const minimumDistance =
+                            radiusA + radiusB + 3;
 
                         if (distance < minimumDistance) {
-                            const overlap = minimumDistance - distance;
+                            const overlap =
+                                minimumDistance - distance;
+
                             const nx = dx / distance;
                             const ny = dy / distance;
 
@@ -238,7 +263,7 @@ setInterval(() => {
             }
         }
 
-        // FUSIONAR SOLAMENTE DESPUÉS DE 60 SEGUNDOS
+        // FUSIONAR DESPUÉS DE 60 SEGUNDOS
         for (let i = 0; i < p.cells.length; i++) {
             for (let j = i + 1; j < p.cells.length; j++) {
                 const a = p.cells[i];
@@ -249,6 +274,7 @@ setInterval(() => {
 
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
+
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
                 const radiusA = Math.sqrt(a.mass) * 3;
@@ -257,8 +283,16 @@ setInterval(() => {
                 if (distance < radiusA + radiusB) {
                     const totalMass = a.mass + b.mass;
 
-                    a.x = (a.x * a.mass + b.x * b.mass) / totalMass;
-                    a.y = (a.y * a.mass + b.y * b.mass) / totalMass;
+                    a.x = (
+                        a.x * a.mass +
+                        b.x * b.mass
+                    ) / totalMass;
+
+                    a.y = (
+                        a.y * a.mass +
+                        b.y * b.mass
+                    ) / totalMass;
+
                     a.mass = totalMass;
 
                     p.cells.splice(j, 1);
