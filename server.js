@@ -1,4 +1,3 @@
-```javascript
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -30,6 +29,56 @@ function createFood() {
         y: pos.y,
         mass: 3
     });
+}
+
+function cellRadius(cell) {
+    return Math.sqrt(cell.mass) * 3 + 12;
+}
+
+// SEPARACIÓN FÍSICA DE LAS BOLAS
+function separateCells(p, now) {
+    for (let pass = 0; pass < 12; pass++) {
+        for (let i = 0; i < p.cells.length; i++) {
+            for (let j = i + 1; j < p.cells.length; j++) {
+                const a = p.cells[i];
+                const b = p.cells[j];
+
+                const locked = now < Math.max(
+                    a.mergeAt || 0,
+                    b.mergeAt || 0
+                );
+
+                if (!locked) continue;
+
+                let dx = b.x - a.x;
+                let dy = b.y - a.y;
+
+                let distance = Math.sqrt(dx * dx + dy * dy);
+
+                if (distance < 0.001) {
+                    const angle = (i + 1) * 2.399;
+                    dx = Math.cos(angle);
+                    dy = Math.sin(angle);
+                    distance = 1;
+                }
+
+                const minimum =
+                    cellRadius(a) + cellRadius(b) + 1;
+
+                if (distance < minimum) {
+                    const overlap = minimum - distance;
+                    const nx = dx / distance;
+                    const ny = dy / distance;
+
+                    a.x -= nx * overlap / 2;
+                    a.y -= ny * overlap / 2;
+
+                    b.x += nx * overlap / 2;
+                    b.y += ny * overlap / 2;
+                }
+            }
+        }
+    }
 }
 
 for (let i = 0; i < 250; i++) {
@@ -134,7 +183,7 @@ io.on("connection", socket => {
             const dy = p.target.y - cell.y;
             const distance = Math.sqrt(dx * dx + dy * dy) || 1;
 
-            const launchDistance = Math.sqrt(cell.mass) * 3 + 25;
+            const launchDistance = cellRadius(cell) + 13;
 
             foods.push({
                 id: Math.random().toString(36).slice(2),
@@ -157,7 +206,7 @@ io.on("connection", socket => {
 setInterval(() => {
     const now = Date.now();
 
-    // MOVIMIENTO DE LAS BOLITAS DISPARADAS
+    // MOVIMIENTO DE LA COMIDA
     for (const food of foods) {
         if (food.vx || food.vy) {
             food.x += food.vx || 0;
@@ -201,7 +250,7 @@ setInterval(() => {
 
                 const dx = cell.x - food.x;
                 const dy = cell.y - food.y;
-                const radius = Math.sqrt(cell.mass) * 3 + 12;
+                const radius = cellRadius(cell);
 
                 if (dx * dx + dy * dy < radius * radius) {
                     cell.mass += food.mass;
@@ -211,54 +260,8 @@ setInterval(() => {
             }
         }
 
-        // SEPARAR LAS BOLAS Y EVITAR QUE SE ATRAVIESEN
-        for (let vuelta = 0; vuelta < 4; vuelta++) {
-            for (let i = 0; i < p.cells.length; i++) {
-                for (let j = i + 1; j < p.cells.length; j++) {
-                    const a = p.cells[i];
-                    const b = p.cells[j];
-
-                    // MISMO RADIO QUE SE DIBUJA EN INDEX.HTML
-                    const radiusA = Math.sqrt(a.mass) * 3 + 12;
-                    const radiusB = Math.sqrt(b.mass) * 3 + 12;
-
-                    let dx = b.x - a.x;
-                    let dy = b.y - a.y;
-
-                    let distance = Math.sqrt(dx * dx + dy * dy);
-
-                    if (distance < 0.001) {
-                        dx = 1;
-                        dy = 0;
-                        distance = 1;
-                    }
-
-                    const locked =
-                        now < Math.max(
-                            a.mergeAt || 0,
-                            b.mergeAt || 0
-                        );
-
-                    if (locked) {
-                        const minimumDistance =
-                            radiusA + radiusB + 2;
-
-                        if (distance < minimumDistance) {
-                            const overlap = minimumDistance - distance;
-
-                            const nx = dx / distance;
-                            const ny = dy / distance;
-
-                            a.x -= nx * overlap / 2;
-                            a.y -= ny * overlap / 2;
-
-                            b.x += nx * overlap / 2;
-                            b.y += ny * overlap / 2;
-                        }
-                    }
-                }
-            }
-        }
+        // SEPARAR LAS BOLAS
+        separateCells(p, now);
 
         // FUSIONAR DESPUÉS DE 60 SEGUNDOS
         for (let i = 0; i < p.cells.length; i++) {
@@ -271,25 +274,13 @@ setInterval(() => {
 
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
-
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
-                const radiusA = Math.sqrt(a.mass) * 3 + 12;
-                const radiusB = Math.sqrt(b.mass) * 3 + 12;
-
-                if (distance < radiusA + radiusB) {
+                if (distance < cellRadius(a) + cellRadius(b)) {
                     const totalMass = a.mass + b.mass;
 
-                    a.x = (
-                        a.x * a.mass +
-                        b.x * b.mass
-                    ) / totalMass;
-
-                    a.y = (
-                        a.y * a.mass +
-                        b.y * b.mass
-                    ) / totalMass;
-
+                    a.x = (a.x * a.mass + b.x * b.mass) / totalMass;
+                    a.y = (a.y * a.mass + b.y * b.mass) / totalMass;
                     a.mass = totalMass;
 
                     p.cells.splice(j, 1);
@@ -313,4 +304,3 @@ setInterval(() => {
 server.listen(PORT, () => {
     console.log("MayaAgario funcionando en el puerto " + PORT);
 });
-```
