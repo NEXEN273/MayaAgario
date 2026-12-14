@@ -25,7 +25,6 @@ function cellRadius(cell) {
 }
 
 io.on("connection", socket => {
-
     const pos = randomPosition();
 
     players[socket.id] = {
@@ -74,7 +73,6 @@ io.on("connection", socket => {
 
     // DIVIDIRSE CON SPACE
     socket.on("split", () => {
-
         const p = players[socket.id];
 
         if (!p || p.divisions >= 6) return;
@@ -83,21 +81,24 @@ io.on("connection", socket => {
         const oldCells = p.cells.slice();
         let added = 0;
 
+        // CADA NUEVA DIVISIÓN REINICIA LOS 15 SEGUNDOS
         const mergeTime = Date.now() + 15000;
 
-        for (const cell of oldCells) {
+        // TODAS LAS BOLAS ESPERAN DESDE LA ÚLTIMA DIVISIÓN
+        for (const cell of p.cells) {
+            cell.mergeAt = mergeTime;
+        }
 
+        for (const cell of oldCells) {
             if (p.cells.length >= 64) break;
             if (cell.mass < 2) continue;
 
             const half = cell.mass / 2;
-
             cell.mass = half;
             cell.mergeAt = mergeTime;
 
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
-
             const distance = Math.sqrt(dx * dx + dy * dy) || 1;
 
             p.cells.push({
@@ -119,23 +120,18 @@ io.on("connection", socket => {
 
     // DISPARAR BOLITAS CON W
     socket.on("shootFood", () => {
-
         const p = players[socket.id];
         if (!p) return;
 
         const now = Date.now();
-
         if (now - p.lastFood < 150) return;
 
         p.lastFood = now;
 
         for (const cell of p.cells) {
-
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
-
             const distance = Math.sqrt(dx * dx + dy * dy) || 1;
-
             const launchDistance = cellRadius(cell) + 13;
 
             foods.push({
@@ -153,19 +149,15 @@ io.on("connection", socket => {
         delete players[socket.id];
         io.emit("playerDisconnected", socket.id);
     });
-
 });
 
 // ACTUALIZACIÓN DEL JUEGO
 setInterval(() => {
-
     const now = Date.now();
 
     // MOVIMIENTO DE LAS BOLITAS DISPARADAS
     for (const food of foods) {
-
         if (food.vx || food.vy) {
-
             food.x += food.vx || 0;
             food.y += food.vy || 0;
 
@@ -175,19 +167,15 @@ setInterval(() => {
     }
 
     for (const id in players) {
-
         const p = players[id];
 
         // MOVIMIENTO DE LAS BOLAS
         for (const cell of p.cells) {
-
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
-
             const distance = Math.sqrt(dx * dx + dy * dy);
 
             if (distance > 5) {
-
                 const speed = Math.max(
                     1.5,
                     5 - Math.sqrt(cell.mass) * 0.08
@@ -209,20 +197,15 @@ setInterval(() => {
 
         // COMER BOLITAS DISPARADAS
         for (const cell of p.cells) {
-
             for (let i = foods.length - 1; i >= 0; i--) {
-
                 const food = foods[i];
 
                 const dx = cell.x - food.x;
                 const dy = cell.y - food.y;
-
                 const radius = cellRadius(cell);
 
                 if (dx * dx + dy * dy < radius * radius) {
-
                     cell.mass += food.mass;
-
                     foods.splice(i, 1);
                 }
             }
@@ -230,11 +213,8 @@ setInterval(() => {
 
         // SEPARAR LAS BOLAS MIENTRAS NO PUEDEN FUSIONARSE
         for (let pass = 0; pass < 6; pass++) {
-
             for (let i = 0; i < p.cells.length; i++) {
-
                 for (let j = i + 1; j < p.cells.length; j++) {
-
                     const a = p.cells[i];
                     const b = p.cells[j];
 
@@ -253,14 +233,11 @@ setInterval(() => {
                     );
 
                     if (locked) {
-
                         const minimumDistance =
                             cellRadius(a) + cellRadius(b);
 
                         if (distance < minimumDistance) {
-
                             const overlap = minimumDistance - distance;
-
                             const nx = dx / distance;
                             const ny = dy / distance;
 
@@ -271,7 +248,6 @@ setInterval(() => {
 
                             a.x -= nx * push / 2;
                             a.y -= ny * push / 2;
-
                             b.x += nx * push / 2;
                             b.y += ny * push / 2;
                         }
@@ -280,11 +256,9 @@ setInterval(() => {
             }
         }
 
-        // FUSION LIBRE DES BOLAS DESPUÉS DE 15 SEGUNDOS
+        // FUSIÓN LIBRE DESPUÉS DE 15 SEGUNDOS
         for (let i = 0; i < p.cells.length; i++) {
-
             for (let j = i + 1; j < p.cells.length; j++) {
-
                 const a = p.cells[i];
                 const b = p.cells[j];
 
@@ -293,14 +267,12 @@ setInterval(() => {
 
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
-
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
                 const radiusA = cellRadius(a);
                 const radiusB = cellRadius(b);
 
                 if (distance < radiusA + radiusB) {
-
                     const totalMass = a.mass + b.mass;
 
                     a.x = (
@@ -314,7 +286,6 @@ setInterval(() => {
                     ) / totalMass;
 
                     a.mass = totalMass;
-
                     a.mergeAt = 0;
 
                     p.cells.splice(j, 1);
