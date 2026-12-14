@@ -226,8 +226,8 @@ setInterval(() => {
             cell.y += cell.vy || 0;
 
             // FRENADO SUAVE
-            cell.vx = (cell.vx || 0) * 0.80;
-            cell.vy = (cell.vy || 0) * 0.80;
+            cell.vx = (cell.vx || 0) * 0.92;
+            cell.vy = (cell.vy || 0) * 0.92;
 
             if (Math.abs(cell.vx) < 0.02) cell.vx = 0;
             if (Math.abs(cell.vy) < 0.02) cell.vy = 0;
