@@ -142,8 +142,8 @@ io.on("connection", socket => {
                 mass: half,
 
                 // VELOCIDAD SPACE CONSERVADA
-                vx: (dx / distance) * 9,
-                vy: (dy / distance) * 9,
+                vx: (dx / distance) * 5,
+                vy: (dy / distance) * 5,
 
                 mergeAt: mergeTime
             });
