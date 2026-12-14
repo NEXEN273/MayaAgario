@@ -84,7 +84,7 @@ io.on("connection", socket => {
 
         for (const cell of oldCells) {
             if (p.cells.length >= 64) break;
-            if (cell.mass < 20) continue;
+            if (cell.mass < 2) continue;
 
             const half = cell.mass / 2;
             cell.mass = half;
