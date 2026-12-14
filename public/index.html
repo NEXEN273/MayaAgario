@@ -1,24 +1,27 @@
 <!DOCTYPE html>
-
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MayaAgario Multijugador</title>
+<title>MayaAgario</title>
+
 <style>
 * { box-sizing: border-box; }
+
 body {
     margin: 0;
     overflow: hidden;
-    font-family: Arial, sans-serif;
+    font-family: Arial;
     background: #182333;
     color: white;
 }
+
 canvas {
     display: block;
     width: 100vw;
     height: 100vh;
 }
+
 #panel {
     position: fixed;
     top: 15px;
@@ -28,21 +31,25 @@ canvas {
     padding: 12px;
     border-radius: 10px;
 }
+
 #panel input {
     width: 140px;
     padding: 8px;
-    border: 0;
-    border-radius: 5px;
 }
+
 #panel button {
     padding: 8px 12px;
-    border: 0;
-    border-radius: 5px;
     background: #16a34a;
     color: white;
+    border: 0;
     cursor: pointer;
 }
-#info { margin-top: 9px; font-size: 14px; }
+
+#info {
+    margin-top: 9px;
+    font-size: 14px;
+}
+
 #players {
     position: fixed;
     right: 15px;
@@ -50,10 +57,20 @@ canvas {
     background: rgba(0,0,0,.7);
     padding: 12px;
     border-radius: 10px;
-    z-index: 5;
+}
+
+#controls {
+    position: fixed;
+    bottom: 15px;
+    left: 15px;
+    background: rgba(0,0,0,.7);
+    padding: 12px;
+    border-radius: 10px;
+    font-size: 14px;
 }
 </style>
 </head>
+
 <body>
 
 <div id="panel">
@@ -63,12 +80,19 @@ canvas {
 </div>
 
 <div id="players">Jugadores: 0</div>
+
+<div id="controls">
+    W = Lanzar bolitas<br>
+    ESPACIO = Dividirse hasta 6 veces
+</div>
+
 <canvas id="game"></canvas>
 
 <script src="/socket.io/socket.io.js"></script>
 
 <script>
 const socket = io();
+
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
@@ -78,13 +102,22 @@ function resize() {
     width = canvas.width = window.innerWidth;
     height = canvas.height = window.innerHeight;
 }
+
 window.addEventListener("resize", resize);
 resize();
 
 let players = {};
+let foods = [];
 let myId = null;
-let mouse = { x: width / 2, y: height / 2 };
-let myPlayer = { x: 1500, y: 1500 };
+
+let mouse = {
+    x: width / 2,
+    y: height / 2
+};
+
+let joined = false;
+let wPressed = false;
+let lastFoodShot = 0;
 
 socket.on("connect", () => {
     myId = socket.id;
@@ -92,16 +125,16 @@ socket.on("connect", () => {
         "Conectado. Escribe tu nombre y pulsa Jugar.";
 });
 
-socket.on("currentPlayers", data => {
-    players = data;
-    myId = socket.id;
+socket.on("gameState", data => {
+    players = data.players || {};
+    foods = data.foods || [];
 });
 
 socket.on("newPlayer", player => {
     players[player.id] = player;
 });
 
-socket.on("playerMoved", player => {
+socket.on("playerUpdated", player => {
     players[player.id] = player;
 });
 
@@ -110,9 +143,15 @@ socket.on("playerDisconnected", id => {
 });
 
 document.getElementById("join").onclick = () => {
-    const name = document.getElementById("name").value.trim() || "Jugador";
+    const name =
+        document.getElementById("name").value.trim() || "Jugador";
+
     socket.emit("setName", name);
-    document.getElementById("info").textContent = "¡Estás jugando!";
+
+    joined = true;
+
+    document.getElementById("info").textContent =
+        "¡Estás jugando!";
 };
 
 canvas.addEventListener("mousemove", event => {
@@ -120,10 +159,46 @@ canvas.addEventListener("mousemove", event => {
     mouse.y = event.clientY;
 });
 
+function sendTarget() {
+    const my = players[myId];
+    if (!my || !my.cells || !my.cells.length) return;
+
+    const cameraX = my.cells[0].x - width / 2;
+    const cameraY = my.cells[0].y - height / 2;
+
+    socket.emit("move", {
+        x: mouse.x + cameraX,
+        y: mouse.y + cameraY
+    });
+}
+
+document.addEventListener("keydown", event => {
+
+    if (event.code === "Space") {
+        event.preventDefault();
+
+        if (!event.repeat && joined) {
+            sendTarget();
+            socket.emit("split");
+        }
+    }
+
+    if (event.code === "KeyW") {
+        event.preventDefault();
+        wPressed = true;
+    }
+});
+
+document.addEventListener("keyup", event => {
+    if (event.code === "KeyW") {
+        wPressed = false;
+    }
+});
+
 function drawGrid(cameraX, cameraY) {
     const size = 50;
+
     ctx.strokeStyle = "rgba(255,255,255,.07)";
-    ctx.lineWidth = 1;
 
     const startX = -cameraX % size;
     const startY = -cameraY % size;
@@ -143,13 +218,25 @@ function drawGrid(cameraX, cameraY) {
     }
 }
 
-function drawPlayer(player, cameraX, cameraY, isMe) {
-    const radius = Math.sqrt(player.mass) * 3 + 12;
-    const x = player.x - cameraX;
-    const y = player.y - cameraY;
+function drawFood(food, cameraX, cameraY) {
+    const x = food.x - cameraX;
+    const y = food.y - cameraY;
+
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fillStyle = "#facc15";
+    ctx.fill();
+}
+
+function drawCell(cell, player, cameraX, cameraY, isMe) {
+    const radius = Math.sqrt(cell.mass) * 3 + 12;
+
+    const x = cell.x - cameraX;
+    const y = cell.y - cameraY;
 
     ctx.beginPath();
     ctx.arc(x, y, radius, 0, Math.PI * 2);
+
     ctx.fillStyle = isMe ? "#22a6ff" : "#f97316";
     ctx.fill();
 
@@ -163,43 +250,48 @@ function drawPlayer(player, cameraX, cameraY, isMe) {
     ctx.fillText(player.name || "Jugador", x, y + 5);
 }
 
-let lastSent = 0;
-
 function gameLoop(time) {
     ctx.clearRect(0, 0, width, height);
 
     const my = players[myId];
 
-    let cameraX = my ? my.x - width / 2 : 0;
-    let cameraY = my ? my.y - height / 2 : 0;
+    let cameraX = 0;
+    let cameraY = 0;
+
+    if (my && my.cells && my.cells.length) {
+        cameraX = my.cells[0].x - width / 2;
+        cameraY = my.cells[0].y - height / 2;
+    }
 
     drawGrid(cameraX, cameraY);
 
-    if (my) {
-        const dx = mouse.x - width / 2;
-        const dy = mouse.y - height / 2;
-        const distance = Math.sqrt(dx * dx + dy * dy);
+    if (my && joined) {
+        sendTarget();
 
-        if (distance > 5) {
-            const speed = 4;
-            myPlayer.x = my.x + (dx / distance) * speed;
-            myPlayer.y = my.y + (dy / distance) * speed;
-        } else {
-            myPlayer.x = my.x;
-            myPlayer.y = my.y;
-        }
-
-        if (time - lastSent > 40) {
-            socket.emit("playerMovement", {
-                x: myPlayer.x,
-                y: myPlayer.y
-            });
-            lastSent = time;
+        if (wPressed && time - lastFoodShot > 150) {
+            socket.emit("shootFood");
+            lastFoodShot = time;
         }
     }
 
+    for (const food of foods) {
+        drawFood(food, cameraX, cameraY);
+    }
+
     for (const id in players) {
-        drawPlayer(players[id], cameraX, cameraY, id === myId);
+        const player = players[id];
+
+        if (!player.cells) continue;
+
+        for (const cell of player.cells) {
+            drawCell(
+                cell,
+                player,
+                cameraX,
+                cameraY,
+                id === myId
+            );
+        }
     }
 
     document.getElementById("players").textContent =
