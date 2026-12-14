@@ -49,11 +49,9 @@ function separateCells(p, now) {
 
                 if (distance < minimum) {
                     const overlap = minimum - distance;
-
                     const nx = dx / distance;
                     const ny = dy / distance;
 
-                    // CORREGIR EL ENGANCHAMIENTO
                     const push = overlap * 0.85;
 
                     a.x -= nx * push / 2;
@@ -82,7 +80,8 @@ io.on("connection", socket => {
             mass: 100,
             vx: 0,
             vy: 0,
-            mergeAt: 0
+            mergeAt: 0,
+            splitSlowUntil: 0
         }],
         target: { x: pos.x, y: pos.y },
         divisions: 0,
@@ -114,7 +113,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIRSE
+    // DIVIDIRSE CON ESPACIO
     socket.on("split", () => {
         const p = players[socket.id];
         if (!p || p.divisions >= 6) return;
@@ -122,7 +121,9 @@ io.on("connection", socket => {
         const oldCells = p.cells.slice();
         let added = 0;
 
-        const mergeTime = Date.now() + 60000;
+        const now = Date.now();
+        const mergeTime = now + 60000;
+        const slowTime = now + 1000;
 
         for (const cell of oldCells) {
             if (p.cells.length >= 64) break;
@@ -131,6 +132,9 @@ io.on("connection", socket => {
             const half = cell.mass / 2;
             cell.mass = half;
             cell.mergeAt = mergeTime;
+
+            // REDUCIR VELOCIDAD DE LAS DOS MITADES
+            cell.splitSlowUntil = slowTime;
 
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
@@ -141,11 +145,12 @@ io.on("connection", socket => {
                 y: cell.y,
                 mass: half,
 
-                // VELOCIDAD SPACE CONSERVADA
-                vx: (dx / distance) * 5,
-                vy: (dy / distance) * 5,
+                // IMPULSO LENTO AL DIVIDIR
+                vx: (dx / distance) * 2,
+                vy: (dy / distance) * 2,
 
-                mergeAt: mergeTime
+                mergeAt: mergeTime,
+                splitSlowUntil: slowTime
             });
 
             added++;
@@ -218,14 +223,21 @@ setInterval(() => {
                     5 - Math.sqrt(cell.mass) * 0.08
                 );
 
-                cell.x += (dx / distance) * speed;
-                cell.y += (dy / distance) * speed;
+                // DURANTE 1 SEGUNDO DESPUÉS DE DIVIDIR,
+                // LAS BOLAS SIGUEN EL CURSOR MÁS DESPACIO
+                const movementSpeed =
+                    now < (cell.splitSlowUntil || 0)
+                        ? speed * 0.45
+                        : speed;
+
+                cell.x += (dx / distance) * movementSpeed;
+                cell.y += (dy / distance) * movementSpeed;
             }
 
             cell.x += cell.vx || 0;
             cell.y += cell.vy || 0;
 
-            // FRENADO SPACE CONSERVADO
+            // FRENADO DEL IMPULSO
             cell.vx = (cell.vx || 0) * 0.92;
             cell.vy = (cell.vy || 0) * 0.92;
 
