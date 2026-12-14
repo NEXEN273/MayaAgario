@@ -62,10 +62,11 @@ io.on("connection", socket => {
     socket.broadcast.emit("newPlayer", players[socket.id]);
 
     socket.on("setName", name => {
-        if (!players[socket.id]) return;
+        const p = players[socket.id];
+        if (!p) return;
 
-        players[socket.id].name = String(name).slice(0, 15);
-        io.emit("playerUpdated", players[socket.id]);
+        p.name = String(name).slice(0, 15);
+        io.emit("playerUpdated", p);
     });
 
     socket.on("move", target => {
@@ -122,6 +123,7 @@ io.on("connection", socket => {
 
         const now = Date.now();
         if (now - p.lastFood < 150) return;
+
         p.lastFood = now;
 
         for (const cell of p.cells) {
@@ -152,7 +154,7 @@ setInterval(() => {
     for (const id in players) {
         const p = players[id];
 
-        // Movimiento de las bolas
+        // MOVIMIENTO
         for (const cell of p.cells) {
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
@@ -175,7 +177,7 @@ setInterval(() => {
             cell.vy = (cell.vy || 0) * 0.90;
         }
 
-        // Comer bolitas de comida
+        // COMER COMIDA
         for (const cell of p.cells) {
             for (let i = foods.length - 1; i >= 0; i--) {
                 const food = foods[i];
@@ -192,7 +194,51 @@ setInterval(() => {
             }
         }
 
-        // Fusionar bolas después de 60 segundos
+        // EVITAR QUE LAS BOLAS SE ATRAVIESEN Y SE MONTEN
+        for (let vuelta = 0; vuelta < 3; vuelta++) {
+            for (let i = 0; i < p.cells.length; i++) {
+                for (let j = i + 1; j < p.cells.length; j++) {
+                    const a = p.cells[i];
+                    const b = p.cells[j];
+
+                    const radiusA = Math.sqrt(a.mass) * 3;
+                    const radiusB = Math.sqrt(b.mass) * 3;
+
+                    const dx = b.x - a.x;
+                    const dy = b.y - a.y;
+
+                    let distance = Math.sqrt(dx * dx + dy * dy);
+
+                    if (distance === 0) {
+                        const angle = (i + j + 1) * 2.4;
+                        b.x += Math.cos(angle);
+                        b.y += Math.sin(angle);
+                        distance = 1;
+                    }
+
+                    const locked =
+                        now < Math.max(a.mergeAt || 0, b.mergeAt || 0);
+
+                    if (locked) {
+                        const minimumDistance = radiusA + radiusB + 3;
+
+                        if (distance < minimumDistance) {
+                            const overlap = minimumDistance - distance;
+                            const nx = dx / distance;
+                            const ny = dy / distance;
+
+                            a.x -= nx * overlap / 2;
+                            a.y -= ny * overlap / 2;
+
+                            b.x += nx * overlap / 2;
+                            b.y += ny * overlap / 2;
+                        }
+                    }
+                }
+            }
+        }
+
+        // FUSIONAR SOLAMENTE DESPUÉS DE 60 SEGUNDOS
         for (let i = 0; i < p.cells.length; i++) {
             for (let j = i + 1; j < p.cells.length; j++) {
                 const a = p.cells[i];
@@ -201,8 +247,8 @@ setInterval(() => {
                 if (now < (a.mergeAt || 0)) continue;
                 if (now < (b.mergeAt || 0)) continue;
 
-                const dx = a.x - b.x;
-                const dy = a.y - b.y;
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
                 const radiusA = Math.sqrt(a.mass) * 3;
@@ -220,3 +266,19 @@ setInterval(() => {
                 }
             }
         }
+
+        if (p.cells.length === 1) {
+            p.divisions = 0;
+        }
+    }
+
+    io.emit("gameState", {
+        players,
+        foods
+    });
+
+}, 50);
+
+server.listen(PORT, () => {
+    console.log("MayaAgario funcionando en el puerto " + PORT);
+});
