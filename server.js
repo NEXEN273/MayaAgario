@@ -122,7 +122,7 @@ io.on("connection", socket => {
         const oldCells = p.cells.slice();
         let added = 0;
 
-        const mergeTime = Date.now() + 60000;
+        const mergeTime = Date.now() + 15000;
 
         for (const cell of oldCells) {
             if (p.cells.length >= 64) break;
