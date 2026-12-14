@@ -17,9 +17,9 @@ function cellRadius(cell) {
     return Math.sqrt(cell.mass) * 3 + 12;
 }
 
-// SEPARACIÓN LENTA Y PROGRESIVA
+// COLISIONES: EVITAR QUE LAS BOLAS SE TRASPASEN
 function separateCells(p, now) {
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 6; pass++) {
         for (let i = 0; i < p.cells.length; i++) {
             for (let j = i + 1; j < p.cells.length; j++) {
                 const a = p.cells[i];
@@ -45,7 +45,7 @@ function separateCells(p, now) {
                 }
 
                 const minimum =
-                    cellRadius(a) + cellRadius(b) + 1;
+                    cellRadius(a) + cellRadius(b);
 
                 if (distance < minimum) {
                     const overlap = minimum - distance;
@@ -53,8 +53,8 @@ function separateCells(p, now) {
                     const nx = dx / distance;
                     const ny = dy / distance;
 
-                    // EMPUJÓN PEQUEÑO EN CADA ACTUALIZACIÓN
-                    const push = Math.min(overlap * 0.25, 2);
+                    // CORREGIR EL ENGANCHAMIENTO
+                    const push = overlap * 0.85;
 
                     a.x -= nx * push / 2;
                     a.y -= ny * push / 2;
@@ -114,7 +114,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIRSE LENTAMENTE
+    // DIVIDIRSE
     socket.on("split", () => {
         const p = players[socket.id];
         if (!p || p.divisions >= 6) return;
@@ -141,9 +141,9 @@ io.on("connection", socket => {
                 y: cell.y,
                 mass: half,
 
-                // IMPULSO INICIAL MUY SUAVE
-               vx: (dx / distance) * 12,
-               vy: (dy / distance) * 12,
+                // VELOCIDAD SPACE CONSERVADA
+                vx: (dx / distance) * 12,
+                vy: (dy / distance) * 12,
 
                 mergeAt: mergeTime
             });
@@ -225,7 +225,7 @@ setInterval(() => {
             cell.x += cell.vx || 0;
             cell.y += cell.vy || 0;
 
-            // FRENADO SUAVE
+            // FRENADO SPACE CONSERVADO
             cell.vx = (cell.vx || 0) * 0.92;
             cell.vy = (cell.vy || 0) * 0.92;
 
@@ -249,7 +249,7 @@ setInterval(() => {
             }
         }
 
-        // SEPARACIÓN PROGRESIVA
+        // COLISIONES
         separateCells(p, now);
 
         // FUSIONAR DESPUÉS DE 60 SEGUNDOS
