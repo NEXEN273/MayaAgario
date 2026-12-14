@@ -135,8 +135,8 @@ io.on("connection", socket => {
                 x: cell.x,
                 y: cell.y,
                 mass: half,
-               vx: (dx / distance) * 8,
-               vy: (dy / distance) * 8,
+               vx: (dx / distance) * 3,
+               vy: (dy / distance) * 3,
                 mergeAt: mergeTime
             });
 
