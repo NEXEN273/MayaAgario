@@ -1,3 +1,4 @@
+```javascript
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -13,29 +14,10 @@ const PORT = process.env.PORT || 3000;
 let players = {};
 let foods = [];
 
-function randomPosition() {
-    return {
-        x: Math.random() * 3000,
-        y: Math.random() * 3000
-    };
-}
-
-function createFood() {
-    const pos = randomPosition();
-
-    foods.push({
-        id: Math.random().toString(36).slice(2),
-        x: pos.x,
-        y: pos.y,
-        mass: 3
-    });
-}
-
 function cellRadius(cell) {
     return Math.sqrt(cell.mass) * 3 + 12;
 }
 
-// SEPARACIÓN FÍSICA DE LAS BOLAS
 function separateCells(p, now) {
     for (let pass = 0; pass < 12; pass++) {
         for (let i = 0; i < p.cells.length; i++) {
@@ -81,12 +63,11 @@ function separateCells(p, now) {
     }
 }
 
-for (let i = 0; i < 60; i++) {
-    createFood();
-}
-
 io.on("connection", socket => {
-    const pos = randomPosition();
+    const pos = {
+        x: Math.random() * 3000,
+        y: Math.random() * 3000
+    };
 
     players[socket.id] = {
         id: socket.id,
@@ -168,7 +149,7 @@ io.on("connection", socket => {
         }
     });
 
-    // DISPARAR BOLITAS CON W
+    // DISPARAR CON W
     socket.on("shootFood", () => {
         const p = players[socket.id];
         if (!p) return;
@@ -206,15 +187,13 @@ io.on("connection", socket => {
 setInterval(() => {
     const now = Date.now();
 
-    // MOVIMIENTO DE LA COMIDA
+    // MOVIMIENTO DE LAS BOLITAS DISPARADAS
     for (const food of foods) {
-        if (food.vx || food.vy) {
-            food.x += food.vx || 0;
-            food.y += food.vy || 0;
+        food.x += food.vx || 0;
+        food.y += food.vy || 0;
 
-            food.vx = (food.vx || 0) * 0.94;
-            food.vy = (food.vy || 0) * 0.94;
-        }
+        food.vx = (food.vx || 0) * 0.94;
+        food.vy = (food.vy || 0) * 0.94;
     }
 
     for (const id in players) {
@@ -243,7 +222,7 @@ setInterval(() => {
             cell.vy = (cell.vy || 0) * 0.90;
         }
 
-        // COMER COMIDA
+        // COMER SOLAMENTE LAS BOLITAS DISPARADAS
         for (const cell of p.cells) {
             for (let i = foods.length - 1; i >= 0; i--) {
                 const food = foods[i];
@@ -255,7 +234,6 @@ setInterval(() => {
                 if (dx * dx + dy * dy < radius * radius) {
                     cell.mass += food.mass;
                     foods.splice(i, 1);
-                    createFood();
                 }
             }
         }
@@ -304,3 +282,4 @@ setInterval(() => {
 server.listen(PORT, () => {
     console.log("MayaAgario funcionando en el puerto " + PORT);
 });
+```
