@@ -54,7 +54,7 @@ function separateCells(p, now) {
                     const ny = dy / distance;
 
                     // EMPUJÓN PEQUEÑO EN CADA ACTUALIZACIÓN
-                    const push = Math.min(overlap * 0.12, 0.9);
+                    const push = Math.min(overlap * 0.25, 2);
 
                     a.x -= nx * push / 2;
                     a.y -= ny * push / 2;
