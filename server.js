@@ -22,6 +22,7 @@ function randomPosition() {
 
 function createFood() {
     const pos = randomPosition();
+
     foods.push({
         id: Math.random().toString(36).slice(2),
         x: pos.x,
@@ -45,7 +46,8 @@ io.on("connection", socket => {
             y: pos.y,
             mass: 100,
             vx: 0,
-            vy: 0
+            vy: 0,
+            mergeAt: 0
         }],
         target: { x: pos.x, y: pos.y },
         divisions: 0,
@@ -61,6 +63,7 @@ io.on("connection", socket => {
 
     socket.on("setName", name => {
         if (!players[socket.id]) return;
+
         players[socket.id].name = String(name).slice(0, 15);
         io.emit("playerUpdated", players[socket.id]);
     });
@@ -82,12 +85,15 @@ io.on("connection", socket => {
         const oldCells = p.cells.slice();
         let added = 0;
 
+        const mergeTime = Date.now() + 60000;
+
         for (const cell of oldCells) {
             if (p.cells.length >= 64) break;
             if (cell.mass < 2) continue;
 
             const half = cell.mass / 2;
             cell.mass = half;
+            cell.mergeAt = mergeTime;
 
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
@@ -98,7 +104,8 @@ io.on("connection", socket => {
                 y: cell.y,
                 mass: half,
                 vx: (dx / distance) * 18,
-                vy: (dy / distance) * 18
+                vy: (dy / distance) * 18,
+                mergeAt: mergeTime
             });
 
             added++;
@@ -140,29 +147,39 @@ io.on("connection", socket => {
 });
 
 setInterval(() => {
+    const now = Date.now();
+
     for (const id in players) {
         const p = players[id];
 
+        // Movimiento de las bolas
         for (const cell of p.cells) {
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
             const distance = Math.sqrt(dx * dx + dy * dy);
 
             if (distance > 5) {
-                const speed = Math.max(1.5, 5 - Math.sqrt(cell.mass) * 0.08);
+                const speed = Math.max(
+                    1.5,
+                    5 - Math.sqrt(cell.mass) * 0.08
+                );
+
                 cell.x += (dx / distance) * speed;
                 cell.y += (dy / distance) * speed;
             }
 
             cell.x += cell.vx || 0;
             cell.y += cell.vy || 0;
+
             cell.vx = (cell.vx || 0) * 0.90;
             cell.vy = (cell.vy || 0) * 0.90;
         }
 
+        // Comer bolitas de comida
         for (const cell of p.cells) {
             for (let i = foods.length - 1; i >= 0; i--) {
                 const food = foods[i];
+
                 const dx = cell.x - food.x;
                 const dy = cell.y - food.y;
                 const radius = Math.sqrt(cell.mass) * 3 + 12;
@@ -174,14 +191,32 @@ setInterval(() => {
                 }
             }
         }
-    }
 
-    io.emit("gameState", {
-        players,
-        foods
-    });
-}, 50);
+        // Fusionar bolas después de 60 segundos
+        for (let i = 0; i < p.cells.length; i++) {
+            for (let j = i + 1; j < p.cells.length; j++) {
+                const a = p.cells[i];
+                const b = p.cells[j];
 
-server.listen(PORT, () => {
-    console.log("MayaAgario funcionando en el puerto " + PORT);
-});
+                if (now < (a.mergeAt || 0)) continue;
+                if (now < (b.mergeAt || 0)) continue;
+
+                const dx = a.x - b.x;
+                const dy = a.y - b.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                const radiusA = Math.sqrt(a.mass) * 3;
+                const radiusB = Math.sqrt(b.mass) * 3;
+
+                if (distance < radiusA + radiusB) {
+                    const totalMass = a.mass + b.mass;
+
+                    a.x = (a.x * a.mass + b.x * b.mass) / totalMass;
+                    a.y = (a.y * a.mass + b.y * b.mass) / totalMass;
+                    a.mass = totalMass;
+
+                    p.cells.splice(j, 1);
+                    j--;
+                }
+            }
+        }
