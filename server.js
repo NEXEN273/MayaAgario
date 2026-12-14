@@ -109,7 +109,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIRSE
+    // DIVIDIRSE DESPACIO
     socket.on("split", () => {
         const p = players[socket.id];
         if (!p || p.divisions >= 6) return;
@@ -135,8 +135,11 @@ io.on("connection", socket => {
                 x: cell.x,
                 y: cell.y,
                 mass: half,
-               vx: (dx / distance) * 3,
-               vy: (dy / distance) * 3,
+
+                // IMPULSO MUY SUAVE
+                vx: (dx / distance) * 0.8,
+                vy: (dy / distance) * 0.8,
+
                 mergeAt: mergeTime
             });
 
@@ -217,8 +220,13 @@ setInterval(() => {
             cell.x += cell.vx || 0;
             cell.y += cell.vy || 0;
 
-            cell.vx = (cell.vx || 0) * 0.90;
-            cell.vy = (cell.vy || 0) * 0.90;
+            // FRENADO PROGRESIVO DEL IMPULSO
+            cell.vx = (cell.vx || 0) * 0.80;
+            cell.vy = (cell.vy || 0) * 0.80;
+
+            // EVITAR IMPULSOS RESIDUALES
+            if (Math.abs(cell.vx) < 0.02) cell.vx = 0;
+            if (Math.abs(cell.vy) < 0.02) cell.vy = 0;
         }
 
         // COMER SOLAMENTE LAS BOLITAS DISPARADAS
