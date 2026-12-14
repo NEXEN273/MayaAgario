@@ -142,8 +142,8 @@ io.on("connection", socket => {
                 mass: half,
 
                 // IMPULSO INICIAL MUY SUAVE
-                vx: (dx / distance) * 0.2,
-                vy: (dy / distance) * 0.2,
+               vx: (dx / distance) * 12,
+               vy: (dy / distance) * 12,
 
                 mergeAt: mergeTime
             });
