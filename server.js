@@ -37,13 +37,13 @@ io.on("connection", socket => {
             mass: 100,
             vx: 0,
             vy: 0,
-            mergeAt: 0
+            mergeAt: 0,
+            mergeGroup: null
         }],
         target: {
             x: pos.x,
             y: pos.y
         },
-        divisions: 0,
         lastFood: 0
     };
 
@@ -77,13 +77,9 @@ io.on("connection", socket => {
 
         const p = players[socket.id];
 
-        if (!p || p.divisions >= 6) return;
+        if (!p || p.cells.length >= 64) return;
 
         const oldCells = p.cells.slice();
-        let added = 0;
-
-        // LAS BOLAS SE JUNTAN DESPUÉS DE 15 SEGUNDOS
-        const mergeTime = Date.now() + 15000;
 
         for (const cell of oldCells) {
 
@@ -92,8 +88,16 @@ io.on("connection", socket => {
 
             const half = cell.mass / 2;
 
+            // CADA DIVISION TIENE SU PROPIA PAREJA
+            const mergeTime = Date.now() + 15000;
+
+            const mergeGroup =
+                socket.id + "-" + Date.now() + "-" +
+                Math.random().toString(36).slice(2);
+
             cell.mass = half;
             cell.mergeAt = mergeTime;
+            cell.mergeGroup = mergeGroup;
 
             const dx = p.target.x - cell.x;
             const dy = p.target.y - cell.y;
@@ -106,14 +110,9 @@ io.on("connection", socket => {
                 mass: half,
                 vx: (dx / distance) * 0.5,
                 vy: (dy / distance) * 0.5,
-                mergeAt: mergeTime
+                mergeAt: mergeTime,
+                mergeGroup: mergeGroup
             });
-
-            added++;
-        }
-
-        if (added > 0) {
-            p.divisions++;
         }
     });
 
@@ -228,7 +227,7 @@ setInterval(() => {
             }
         }
 
-        // SEPARAR LAS BOLAS MIENTRAS NO PUEDEN FUSIONARSE
+        // SEPARAR LAS BOLAS MIENTRAS ESTAN BLOQUEADAS
         for (let pass = 0; pass < 6; pass++) {
 
             for (let i = 0; i < p.cells.length; i++) {
@@ -280,7 +279,7 @@ setInterval(() => {
             }
         }
 
-        // FUSIONAR DESPUÉS DE 15 SEGUNDOS
+        // FUSIONAR SOLAMENTE LAS PAREJAS CORRESPONDIENTES
         for (let i = 0; i < p.cells.length; i++) {
 
             for (let j = i + 1; j < p.cells.length; j++) {
@@ -288,8 +287,11 @@ setInterval(() => {
                 const a = p.cells[i];
                 const b = p.cells[j];
 
-                if (now < (a.mergeAt || 0)) continue;
-                if (now < (b.mergeAt || 0)) continue;
+                if (!a.mergeGroup) continue;
+                if (a.mergeGroup !== b.mergeGroup) continue;
+
+                if (now < a.mergeAt) continue;
+                if (now < b.mergeAt) continue;
 
                 const dx = b.x - a.x;
                 const dy = b.y - a.y;
@@ -315,14 +317,13 @@ setInterval(() => {
 
                     a.mass = totalMass;
 
+                    a.mergeAt = 0;
+                    a.mergeGroup = null;
+
                     p.cells.splice(j, 1);
                     j--;
                 }
             }
-        }
-
-        if (p.cells.length === 1) {
-            p.divisions = 0;
         }
     }
 
