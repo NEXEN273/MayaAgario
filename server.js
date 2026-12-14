@@ -1,3 +1,4 @@
+```javascript
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -124,7 +125,6 @@ io.on("connection", socket => {
         if (!p) return;
 
         const now = Date.now();
-
         if (now - p.lastFood < 150) return;
 
         p.lastFood = now;
@@ -211,27 +211,25 @@ setInterval(() => {
             }
         }
 
-        // SEPARAR LAS BOLAS DURANTE EL MINUTO
-        for (let vuelta = 0; vuelta < 3; vuelta++) {
+        // SEPARAR LAS BOLAS Y EVITAR QUE SE ATRAVIESEN
+        for (let vuelta = 0; vuelta < 4; vuelta++) {
             for (let i = 0; i < p.cells.length; i++) {
                 for (let j = i + 1; j < p.cells.length; j++) {
                     const a = p.cells[i];
                     const b = p.cells[j];
 
-                    const radiusA = Math.sqrt(a.mass) * 3;
-                    const radiusB = Math.sqrt(b.mass) * 3;
+                    // MISMO RADIO QUE SE DIBUJA EN INDEX.HTML
+                    const radiusA = Math.sqrt(a.mass) * 3 + 12;
+                    const radiusB = Math.sqrt(b.mass) * 3 + 12;
 
-                    const dx = b.x - a.x;
-                    const dy = b.y - a.y;
+                    let dx = b.x - a.x;
+                    let dy = b.y - a.y;
 
                     let distance = Math.sqrt(dx * dx + dy * dy);
 
-                    if (distance === 0) {
-                        const angle = (i + j + 1) * 2.4;
-
-                        b.x += Math.cos(angle);
-                        b.y += Math.sin(angle);
-
+                    if (distance < 0.001) {
+                        dx = 1;
+                        dy = 0;
                         distance = 1;
                     }
 
@@ -243,11 +241,10 @@ setInterval(() => {
 
                     if (locked) {
                         const minimumDistance =
-                            radiusA + radiusB + 3;
+                            radiusA + radiusB + 2;
 
                         if (distance < minimumDistance) {
-                            const overlap =
-                                minimumDistance - distance;
+                            const overlap = minimumDistance - distance;
 
                             const nx = dx / distance;
                             const ny = dy / distance;
@@ -277,8 +274,8 @@ setInterval(() => {
 
                 const distance = Math.sqrt(dx * dx + dy * dy);
 
-                const radiusA = Math.sqrt(a.mass) * 3;
-                const radiusB = Math.sqrt(b.mass) * 3;
+                const radiusA = Math.sqrt(a.mass) * 3 + 12;
+                const radiusB = Math.sqrt(b.mass) * 3 + 12;
 
                 if (distance < radiusA + radiusB) {
                     const totalMass = a.mass + b.mass;
@@ -316,3 +313,4 @@ setInterval(() => {
 server.listen(PORT, () => {
     console.log("MayaAgario funcionando en el puerto " + PORT);
 });
+```
