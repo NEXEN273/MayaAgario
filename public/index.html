@@ -11,7 +11,7 @@
 body {
     margin: 0;
     overflow: hidden;
-    font-family: Arial;
+    font-family: Arial, sans-serif;
     background: #182333;
     color: white;
 }
@@ -35,13 +35,16 @@ canvas {
 #panel input {
     width: 140px;
     padding: 8px;
+    border: 0;
+    border-radius: 5px;
 }
 
 #panel button {
     padding: 8px 12px;
+    border: 0;
+    border-radius: 5px;
     background: #16a34a;
     color: white;
-    border: 0;
     cursor: pointer;
 }
 
@@ -57,6 +60,7 @@ canvas {
     background: rgba(0,0,0,.7);
     padding: 12px;
     border-radius: 10px;
+    z-index: 5;
 }
 
 #controls {
@@ -67,6 +71,8 @@ canvas {
     padding: 12px;
     border-radius: 10px;
     font-size: 14px;
+    line-height: 1.5;
+    z-index: 5;
 }
 </style>
 </head>
@@ -109,25 +115,31 @@ resize();
 let players = {};
 let foods = [];
 let myId = null;
+let joined = false;
 
 let mouse = {
     x: width / 2,
     y: height / 2
 };
 
-let joined = false;
 let wPressed = false;
 let lastFoodShot = 0;
+let lastMovement = 0;
+
+let cameraX = 0;
+let cameraY = 0;
+let zoom = 1;
 
 socket.on("connect", () => {
     myId = socket.id;
+
     document.getElementById("info").textContent =
         "Conectado. Escribe tu nombre y pulsa Jugar.";
 });
 
 socket.on("gameState", data => {
     players = data.players || {};
-    foods = data.foods || [];
+    foods = data.foods || {};
 });
 
 socket.on("newPlayer", player => {
@@ -159,26 +171,12 @@ canvas.addEventListener("mousemove", event => {
     mouse.y = event.clientY;
 });
 
-function sendTarget() {
-    const my = players[myId];
-    if (!my || !my.cells || !my.cells.length) return;
-
-    const cameraX = my.cells[0].x - width / 2;
-    const cameraY = my.cells[0].y - height / 2;
-
-    socket.emit("move", {
-        x: mouse.x + cameraX,
-        y: mouse.y + cameraY
-    });
-}
-
 document.addEventListener("keydown", event => {
 
     if (event.code === "Space") {
         event.preventDefault();
 
         if (!event.repeat && joined) {
-            sendTarget();
             socket.emit("split");
         }
     }
@@ -195,78 +193,125 @@ document.addEventListener("keyup", event => {
     }
 });
 
-function drawGrid(cameraX, cameraY) {
+function updateCamera(my) {
+    if (!my || !my.cells || my.cells.length === 0) return;
+
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+
+    for (const cell of my.cells) {
+        const radius = Math.sqrt(cell.mass) * 3 + 12;
+
+        minX = Math.min(minX, cell.x - radius);
+        minY = Math.min(minY, cell.y - radius);
+        maxX = Math.max(maxX, cell.x + radius);
+        maxY = Math.max(maxY, cell.y + radius);
+    }
+
+    const centerX = (minX + maxX) / 2;
+    const centerY = (minY + maxY) / 2;
+
+    const spanX = maxX - minX + 180;
+    const spanY = maxY - minY + 180;
+
+    const targetZoom = Math.max(
+        0.20,
+        Math.min(
+            1,
+            (width - 80) / spanX,
+            (height - 80) / spanY
+        )
+    );
+
+    zoom += (targetZoom - zoom) * 0.08;
+
+    cameraX = centerX - width / (2 * zoom);
+    cameraY = centerY - height / (2 * zoom);
+}
+
+function drawGrid() {
     const size = 50;
 
-    ctx.strokeStyle = "rgba(255,255,255,.07)";
+    ctx.strokeStyle = "rgba(255,255,255,.08)";
+    ctx.lineWidth = 1 / zoom;
 
-    const startX = -cameraX % size;
-    const startY = -cameraY % size;
+    const startX = Math.floor(cameraX / size) * size;
+    const startY = Math.floor(cameraY / size) * size;
 
-    for (let x = startX; x < width; x += size) {
+    for (let x = startX; x < cameraX + width / zoom + size; x += size) {
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
+        ctx.moveTo(x, cameraY);
+        ctx.lineTo(x, cameraY + height / zoom);
         ctx.stroke();
     }
 
-    for (let y = startY; y < height; y += size) {
+    for (let y = startY; y < cameraY + height / zoom + size; y += size) {
         ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
+        ctx.moveTo(cameraX, y);
+        ctx.lineTo(cameraX + width / zoom, y);
         ctx.stroke();
     }
 }
 
-function drawFood(food, cameraX, cameraY) {
-    const x = food.x - cameraX;
-    const y = food.y - cameraY;
-
+function drawFood(food) {
     ctx.beginPath();
-    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.arc(food.x, food.y, 5, 0, Math.PI * 2);
     ctx.fillStyle = "#facc15";
     ctx.fill();
 }
 
-function drawCell(cell, player, cameraX, cameraY, isMe) {
+function drawCell(cell, player, isMe) {
     const radius = Math.sqrt(cell.mass) * 3 + 12;
 
-    const x = cell.x - cameraX;
-    const y = cell.y - cameraY;
-
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.arc(cell.x, cell.y, radius, 0, Math.PI * 2);
 
     ctx.fillStyle = isMe ? "#22a6ff" : "#f97316";
     ctx.fill();
 
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 3 / zoom;
     ctx.strokeStyle = "white";
     ctx.stroke();
 
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.font = "bold 14px Arial";
-    ctx.fillText(player.name || "Jugador", x, y + 5);
+    if (radius * zoom > 15) {
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold " + (14 / zoom) + "px Arial";
+        ctx.fillText(player.name || "Jugador", cell.x, cell.y);
+    }
 }
 
 function gameLoop(time) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
     const my = players[myId];
 
-    let cameraX = 0;
-    let cameraY = 0;
-
-    if (my && my.cells && my.cells.length) {
-        cameraX = my.cells[0].x - width / 2;
-        cameraY = my.cells[0].y - height / 2;
+    if (my) {
+        updateCamera(my);
     }
 
-    drawGrid(cameraX, cameraY);
+    ctx.setTransform(
+        zoom, 0,
+        0, zoom,
+        -cameraX * zoom,
+        -cameraY * zoom
+    );
+
+    drawGrid();
 
     if (my && joined) {
-        sendTarget();
+        if (time - lastMovement > 50) {
+            socket.emit("move", {
+                x: cameraX + mouse.x / zoom,
+                y: cameraY + mouse.y / zoom
+            });
+
+            lastMovement = time;
+        }
 
         if (wPressed && time - lastFoodShot > 150) {
             socket.emit("shootFood");
@@ -275,7 +320,7 @@ function gameLoop(time) {
     }
 
     for (const food of foods) {
-        drawFood(food, cameraX, cameraY);
+        drawFood(food);
     }
 
     for (const id in players) {
@@ -284,15 +329,11 @@ function gameLoop(time) {
         if (!player.cells) continue;
 
         for (const cell of player.cells) {
-            drawCell(
-                cell,
-                player,
-                cameraX,
-                cameraY,
-                id === myId
-            );
+            drawCell(cell, player, id === myId);
         }
     }
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     document.getElementById("players").textContent =
         "Jugadores: " + Object.keys(players).length;
