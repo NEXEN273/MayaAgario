@@ -52,7 +52,7 @@ function separateCells(p, now) {
                     const nx = dx / distance;
                     const ny = dy / distance;
 
-                    const push = overlap * 0.85;
+                    const push = overlap * 0.20;
 
                     a.x -= nx * push / 2;
                     a.y -= ny * push / 2;
