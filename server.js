@@ -17,8 +17,9 @@ function cellRadius(cell) {
     return Math.sqrt(cell.mass) * 3 + 12;
 }
 
+// SEPARACIÓN LENTA Y PROGRESIVA
 function separateCells(p, now) {
-    for (let pass = 0; pass < 12; pass++) {
+    for (let pass = 0; pass < 2; pass++) {
         for (let i = 0; i < p.cells.length; i++) {
             for (let j = i + 1; j < p.cells.length; j++) {
                 const a = p.cells[i];
@@ -48,14 +49,18 @@ function separateCells(p, now) {
 
                 if (distance < minimum) {
                     const overlap = minimum - distance;
+
                     const nx = dx / distance;
                     const ny = dy / distance;
 
-                    a.x -= nx * overlap / 2;
-                    a.y -= ny * overlap / 2;
+                    // EMPUJÓN PEQUEÑO EN CADA ACTUALIZACIÓN
+                    const push = Math.min(overlap * 0.12, 0.9);
 
-                    b.x += nx * overlap / 2;
-                    b.y += ny * overlap / 2;
+                    a.x -= nx * push / 2;
+                    a.y -= ny * push / 2;
+
+                    b.x += nx * push / 2;
+                    b.y += ny * push / 2;
                 }
             }
         }
@@ -109,7 +114,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIRSE DESPACIO
+    // DIVIDIRSE LENTAMENTE
     socket.on("split", () => {
         const p = players[socket.id];
         if (!p || p.divisions >= 6) return;
@@ -136,9 +141,9 @@ io.on("connection", socket => {
                 y: cell.y,
                 mass: half,
 
-                // IMPULSO MUY SUAVE
-                vx: (dx / distance) * 0.8,
-                vy: (dy / distance) * 0.8,
+                // IMPULSO INICIAL MUY SUAVE
+                vx: (dx / distance) * 0.2,
+                vy: (dy / distance) * 0.2,
 
                 mergeAt: mergeTime
             });
@@ -220,11 +225,10 @@ setInterval(() => {
             cell.x += cell.vx || 0;
             cell.y += cell.vy || 0;
 
-            // FRENADO PROGRESIVO DEL IMPULSO
+            // FRENADO SUAVE
             cell.vx = (cell.vx || 0) * 0.80;
             cell.vy = (cell.vy || 0) * 0.80;
 
-            // EVITAR IMPULSOS RESIDUALES
             if (Math.abs(cell.vx) < 0.02) cell.vx = 0;
             if (Math.abs(cell.vy) < 0.02) cell.vy = 0;
         }
@@ -245,7 +249,7 @@ setInterval(() => {
             }
         }
 
-        // SEPARAR LAS BOLAS
+        // SEPARACIÓN PROGRESIVA
         separateCells(p, now);
 
         // FUSIONAR DESPUÉS DE 60 SEGUNDOS
