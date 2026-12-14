@@ -81,7 +81,7 @@ function separateCells(p, now) {
     }
 }
 
-for (let i = 0; i < 250; i++) {
+for (let i = 0; i < 60; i++) {
     createFood();
 }
 
