@@ -204,6 +204,6 @@ setInterval(() => {
     }
 
     for (const id in players) {
-        const p = players[id];
+        const p = players[id];}
 
         // MOVIMIENTO DE LAS BOL
