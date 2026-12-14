@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MayaAgario Multijugador</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    overflow: hidden;
+    font-family: Arial, sans-serif;
+    background: #182333;
+    color: white;
+}
+canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+}
+#panel {
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 5;
+    background: rgba(0,0,0,.75);
+    padding: 12px;
+    border-radius: 10px;
+}
+#panel input {
+    width: 140px;
+    padding: 8px;
+    border: 0;
+    border-radius: 5px;
+}
+#panel button {
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 5px;
+    background: #16a34a;
+    color: white;
+    cursor: pointer;
+}
+#info { margin-top: 9px; font-size: 14px; }
+#players {
+    position: fixed;
+    right: 15px;
+    top: 15px;
+    background: rgba(0,0,0,.7);
+    padding: 12px;
+    border-radius: 10px;
+    z-index: 5;
+}
+</style>
+</head>
+<body>
+
+<div id="panel">
+    <input id="name" maxlength="15" placeholder="Tu nombre">
+    <button id="join">Jugar</button>
+    <div id="info">Conectando...</div>
+</div>
+
+<div id="players">Jugadores: 0</div>
+<canvas id="game"></canvas>
+
+<script src="/socket.io/socket.io.js"></script>
+
+<script>
+const socket = io();
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let width, height;
+
+function resize() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+let players = {};
+let myId = null;
+let mouse = { x: width / 2, y: height / 2 };
+let myPlayer = { x: 1500, y: 1500 };
+
+socket.on("connect", () => {
+    myId = socket.id;
+    document.getElementById("info").textContent =
+        "Conectado. Escribe tu nombre y pulsa Jugar.";
+});
+
+socket.on("currentPlayers", data => {
+    players = data;
+    myId = socket.id;
+});
+
+socket.on("newPlayer", player => {
+    players[player.id] = player;
+});
+
+socket.on("playerMoved", player => {
+    players[player.id] = player;
+});
+
+socket.on("playerDisconnected", id => {
+    delete players[id];
+});
+
+document.getElementById("join").onclick = () => {
+    const name = document.getElementById("name").value.trim() || "Jugador";
+    socket.emit("setName", name);
+    document.getElementById("info").textContent = "¡Estás jugando!";
+};
+
+canvas.addEventListener("mousemove", event => {
+    mouse.x = event.clientX;
+    mouse.y = event.clientY;
+});
+
+function drawGrid(cameraX, cameraY) {
+    const size = 50;
+    ctx.strokeStyle = "rgba(255,255,255,.07)";
+    ctx.lineWidth = 1;
+
+    const startX = -cameraX % size;
+    const startY = -cameraY % size;
+
+    for (let x = startX; x < width; x += size) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, height);
+        ctx.stroke();
+    }
+
+    for (let y = startY; y < height; y += size) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(width, y);
+        ctx.stroke();
+    }
+}
+
+function drawPlayer(player, cameraX, cameraY, isMe) {
+    const radius = Math.sqrt(player.mass) * 3 + 12;
+    const x = player.x - cameraX;
+    const y = player.y - cameraY;
+
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fillStyle = isMe ? "#22a6ff" : "#f97316";
+    ctx.fill();
+
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "white";
+    ctx.stroke();
+
+    ctx.fillStyle = "white";
+    ctx.textAlign = "center";
+    ctx.font = "bold 14px Arial";
+    ctx.fillText(player.name || "Jugador", x, y + 5);
+}
+
+let lastSent = 0;
+
+function gameLoop(time) {
+    ctx.clearRect(0, 0, width, height);
+
+    const my = players[myId];
+
+    let cameraX = my ? my.x - width / 2 : 0;
+    let cameraY = my ? my.y - height / 2 : 0;
+
+    drawGrid(cameraX, cameraY);
+
+    if (my) {
+        const dx = mouse.x - width / 2;
+        const dy = mouse.y - height / 2;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance > 5) {
+            const speed = 4;
+            myPlayer.x = my.x + (dx / distance) * speed;
+            myPlayer.y = my.y + (dy / distance) * speed;
+        } else {
+            myPlayer.x = my.x;
+            myPlayer.y = my.y;
+        }
+
+        if (time - lastSent > 40) {
+            socket.emit("playerMovement", {
+                x: myPlayer.x,
+                y: myPlayer.y
+            });
+            lastSent = time;
+        }
+    }
+
+    for (const id in players) {
+        drawPlayer(players[id], cameraX, cameraY, id === myId);
+    }
+
+    document.getElementById("players").textContent =
+        "Jugadores: " + Object.keys(players).length;
+
+    requestAnimationFrame(gameLoop);
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+
+</body>
+</html>
