@@ -1,4 +1,3 @@
-```javascript
 const express = require("express");
 const http = require("http");
 const { Server } = require("socket.io");
@@ -347,4 +346,3 @@ setInterval(() => {
 server.listen(PORT, () => {
     console.log("MayaAgario funcionando en el puerto " + PORT);
 });
-```
