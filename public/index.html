@@ -2,94 +2,61 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>MayaAgario</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maya Agario</title>
 
 <style>
-* { box-sizing: border-box; }
+* {
+    box-sizing: border-box;
+}
 
 body {
     margin: 0;
     overflow: hidden;
+    background: #f5f5f5;
     font-family: Arial, sans-serif;
-    background: #182333;
-    color: white;
 }
 
 canvas {
     display: block;
-    width: 100vw;
-    height: 100vh;
-}
-
-#panel {
-    position: fixed;
-    top: 15px;
-    left: 15px;
-    z-index: 5;
-    background: rgba(0,0,0,.75);
-    padding: 12px;
-    border-radius: 10px;
-}
-
-#panel input {
-    width: 140px;
-    padding: 8px;
-    border: 0;
-    border-radius: 5px;
-}
-
-#panel button {
-    padding: 8px 12px;
-    border: 0;
-    border-radius: 5px;
-    background: #16a34a;
-    color: white;
-    cursor: pointer;
 }
 
 #info {
-    margin-top: 9px;
-    font-size: 14px;
-}
-
-#players {
     position: fixed;
-    right: 15px;
     top: 15px;
-    background: rgba(0,0,0,.7);
-    padding: 12px;
+    left: 15px;
+    background: white;
+    padding: 12px 18px;
     border-radius: 10px;
-    z-index: 5;
+    box-shadow: 0 2px 8px #0002;
+    z-index: 10;
+    font-weight: bold;
 }
 
-#controls {
+#controles {
     position: fixed;
-    bottom: 15px;
-    left: 15px;
-    background: rgba(0,0,0,.7);
-    padding: 12px;
-    border-radius: 10px;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: white;
+    padding: 12px 20px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px #0002;
+    z-index: 10;
     font-size: 14px;
-    line-height: 1.5;
-    z-index: 5;
 }
 </style>
 </head>
 
 <body>
 
-<div id="panel">
-    <input id="name" maxlength="15" placeholder="Tu nombre">
-    <button id="join">Jugar</button>
-    <div id="info">Conectando...</div>
+<div id="info">
+    Maya Agario<br>
+    <span id="masa">Masa: 100</span>
 </div>
 
-<div id="players">Jugadores: 0</div>
-
-<div id="controls">
-    W = Lanzar bolitas<br>
-    ESPACIO = Dividirse hasta 6 veces
+<div id="controles">
+    ESPACIO = DIVIDIR &nbsp; | &nbsp; W = LANZAR BOLITAS
 </div>
 
 <canvas id="game"></canvas>
@@ -97,56 +64,53 @@ canvas {
 <script src="/socket.io/socket.io.js"></script>
 
 <script>
+
 const socket = io();
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
-let width, height;
-
-function resize() {
-    width = canvas.width = window.innerWidth;
-    height = canvas.height = window.innerHeight;
-}
-
-window.addEventListener("resize", resize);
-resize();
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
 
 let players = {};
 let foods = [];
+let ejected = [];
+
 let myId = null;
-let joined = false;
 
 let mouse = {
-    x: width / 2,
-    y: height / 2
+    x: canvas.width / 2,
+    y: canvas.height / 2
 };
 
-let wPressed = false;
-let lastFoodShot = 0;
-let lastMovement = 0;
+let camera = {
+    x: 3000,
+    y: 3000
+};
 
-let cameraX = 0;
-let cameraY = 0;
-let zoom = 1;
+let scale = 1;
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+window.addEventListener("resize", resize);
 
 socket.on("connect", () => {
     myId = socket.id;
 
-    document.getElementById("info").textContent =
-        "Conectado. Escribe tu nombre y pulsa Jugar.";
+    const name = prompt("Escribe tu nombre") || "Jugador";
+
+    socket.emit("setName", name);
 });
 
-socket.on("gameState", data => {
-    players = data.players || {};
-    foods = data.foods || {};
+socket.on("currentPlayers", data => {
+    players = data;
 });
 
 socket.on("newPlayer", player => {
-    players[player.id] = player;
-});
-
-socket.on("playerUpdated", player => {
     players[player.id] = player;
 });
 
@@ -154,194 +118,215 @@ socket.on("playerDisconnected", id => {
     delete players[id];
 });
 
-document.getElementById("join").onclick = () => {
-    const name =
-        document.getElementById("name").value.trim() || "Jugador";
+socket.on("gameState", data => {
+    players = data.players;
+    foods = data.foods;
+    ejected = data.ejected;
+});
 
-    socket.emit("setName", name);
-
-    joined = true;
-
-    document.getElementById("info").textContent =
-        "¡Estás jugando!";
-};
-
+// MOVIMIENTO DEL MOUSE
 canvas.addEventListener("mousemove", event => {
     mouse.x = event.clientX;
     mouse.y = event.clientY;
 });
 
-document.addEventListener("keydown", event => {
+// CONTROLES DEL TECLADO
+window.addEventListener("keydown", event => {
 
     if (event.code === "Space") {
         event.preventDefault();
 
-        if (!event.repeat && joined) {
+        if (!event.repeat) {
             socket.emit("split");
         }
     }
 
-    if (event.code === "KeyW") {
-        event.preventDefault();
-        wPressed = true;
+    if (event.key.toLowerCase() === "w") {
+        socket.emit("ejectMass");
     }
 });
 
-document.addEventListener("keyup", event => {
-    if (event.code === "KeyW") {
-        wPressed = false;
-    }
-});
+// ENVIAR MOVIMIENTO
+setInterval(() => {
 
-function updateCamera(my) {
-    if (!my || !my.cells || my.cells.length === 0) return;
+    if (!myId || !players[myId]) return;
 
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
+    socket.emit("playerMovement", {
+        x: camera.x + (mouse.x - canvas.width / 2) / scale,
+        y: camera.y + (mouse.y - canvas.height / 2) / scale
+    });
 
-    for (const cell of my.cells) {
-        const radius = Math.sqrt(cell.mass) * 3 + 12;
+}, 40);
 
-        minX = Math.min(minX, cell.x - radius);
-        minY = Math.min(minY, cell.y - radius);
-        maxX = Math.max(maxX, cell.x + radius);
-        maxY = Math.max(maxY, cell.y + radius);
-    }
-
-    const centerX = (minX + maxX) / 2;
-    const centerY = (minY + maxY) / 2;
-
-    const spanX = maxX - minX + 180;
-    const spanY = maxY - minY + 180;
-
-    const targetZoom = Math.max(
-        0.20,
-        Math.min(
-            1,
-            (width - 80) / spanX,
-            (height - 80) / spanY
-        )
-    );
-
-    zoom += (targetZoom - zoom) * 0.08;
-
-    cameraX = centerX - width / (2 * zoom);
-    cameraY = centerY - height / (2 * zoom);
+function getRadius(mass) {
+    return Math.sqrt(mass) * 4;
 }
 
 function drawGrid() {
-    const size = 50;
 
-    ctx.strokeStyle = "rgba(255,255,255,.08)";
-    ctx.lineWidth = 1 / zoom;
+    const gridSize = 50;
 
-    const startX = Math.floor(cameraX / size) * size;
-    const startY = Math.floor(cameraY / size) * size;
+    ctx.strokeStyle = "#e5e5e5";
+    ctx.lineWidth = 1;
 
-    for (let x = startX; x < cameraX + width / zoom + size; x += size) {
+    const left = camera.x - canvas.width / (2 * scale);
+    const top = camera.y - canvas.height / (2 * scale);
+
+    const right = camera.x + canvas.width / (2 * scale);
+    const bottom = camera.y + canvas.height / (2 * scale);
+
+    for (
+        let x = Math.floor(left / gridSize) * gridSize;
+        x < right;
+        x += gridSize
+    ) {
         ctx.beginPath();
-        ctx.moveTo(x, cameraY);
-        ctx.lineTo(x, cameraY + height / zoom);
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
         ctx.stroke();
     }
 
-    for (let y = startY; y < cameraY + height / zoom + size; y += size) {
+    for (
+        let y = Math.floor(top / gridSize) * gridSize;
+        y < bottom;
+        y += gridSize
+    ) {
         ctx.beginPath();
-        ctx.moveTo(cameraX, y);
-        ctx.lineTo(cameraX + width / zoom, y);
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
         ctx.stroke();
     }
 }
 
-function drawFood(food) {
-    ctx.beginPath();
-    ctx.arc(food.x, food.y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = "#facc15";
-    ctx.fill();
-}
+function drawCell(cell, color, name) {
 
-function drawCell(cell, player, isMe) {
-    const radius = Math.sqrt(cell.mass) * 3 + 12;
+    const r = getRadius(cell.mass);
 
     ctx.beginPath();
-    ctx.arc(cell.x, cell.y, radius, 0, Math.PI * 2);
+    ctx.arc(cell.x, cell.y, r, 0, Math.PI * 2);
 
-    ctx.fillStyle = isMe ? "#22a6ff" : "#f97316";
+    ctx.fillStyle = color;
     ctx.fill();
 
-    ctx.lineWidth = 3 / zoom;
-    ctx.strokeStyle = "white";
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffffff";
     ctx.stroke();
 
-    if (radius * zoom > 15) {
+    if (r > 15) {
+
         ctx.fillStyle = "white";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.font = "bold " + (14 / zoom) + "px Arial";
-        ctx.fillText(player.name || "Jugador", cell.x, cell.y);
+
+        ctx.font = `bold ${Math.max(12, r / 3)}px Arial`;
+
+        if (name) {
+            ctx.fillText(name, cell.x, cell.y);
+        }
     }
 }
 
-function gameLoop(time) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+function drawFood() {
 
-    const my = players[myId];
+    for (const food of foods) {
 
-    if (my) {
-        updateCamera(my);
+        ctx.beginPath();
+        ctx.arc(food.x, food.y, food.radius, 0, Math.PI * 2);
+
+        ctx.fillStyle = food.color;
+        ctx.fill();
+    }
+}
+
+function drawEjected() {
+
+    for (const ball of ejected) {
+
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, 9, 0, Math.PI * 2);
+
+        ctx.fillStyle = ball.color;
+        ctx.fill();
+    }
+}
+
+function drawPlayers() {
+
+    for (const id in players) {
+
+        const player = players[id];
+
+        for (const cell of player.cells) {
+
+            drawCell(
+                cell,
+                player.color,
+                player.name
+            );
+        }
+    }
+}
+
+function updateCamera() {
+
+    const player = players[myId];
+
+    if (!player || !player.cells.length) return;
+
+    let totalMass = 0;
+    let centerX = 0;
+    let centerY = 0;
+
+    for (const cell of player.cells) {
+
+        totalMass += cell.mass;
+
+        centerX += cell.x * cell.mass;
+        centerY += cell.y * cell.mass;
     }
 
+    camera.x = centerX / totalMass;
+    camera.y = centerY / totalMass;
+
+    scale = Math.max(
+        0.35,
+        Math.min(1, 1.5 / Math.pow(totalMass / 100, 0.12))
+    );
+
+    document.getElementById("masa").textContent =
+        "Masa: " + Math.floor(totalMass);
+}
+
+function render() {
+
+    requestAnimationFrame(render);
+
+    updateCamera();
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+
+    ctx.fillStyle = "#f5f5f5";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
     ctx.setTransform(
-        zoom, 0,
-        0, zoom,
-        -cameraX * zoom,
-        -cameraY * zoom
+        scale,
+        0,
+        0,
+        scale,
+        canvas.width / 2 - camera.x * scale,
+        canvas.height / 2 - camera.y * scale
     );
 
     drawGrid();
-
-    if (my && joined) {
-        if (time - lastMovement > 50) {
-            socket.emit("move", {
-                x: cameraX + mouse.x / zoom,
-                y: cameraY + mouse.y / zoom
-            });
-
-            lastMovement = time;
-        }
-
-        if (wPressed && time - lastFoodShot > 150) {
-            socket.emit("shootFood");
-            lastFoodShot = time;
-        }
-    }
-
-    for (const food of foods) {
-        drawFood(food);
-    }
-
-    for (const id in players) {
-        const player = players[id];
-
-        if (!player.cells) continue;
-
-        for (const cell of player.cells) {
-            drawCell(cell, player, id === myId);
-        }
-    }
+    drawFood();
+    drawEjected();
+    drawPlayers();
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-    document.getElementById("players").textContent =
-        "Jugadores: " + Object.keys(players).length;
-
-    requestAnimationFrame(gameLoop);
 }
 
-requestAnimationFrame(gameLoop);
+render();
+
 </script>
 
 </body>
