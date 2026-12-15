@@ -2,8 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maya Agario</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buscador de menciones</title>
 
 <style>
 * {
@@ -12,380 +12,484 @@
 
 body {
     margin: 0;
-    overflow: hidden;
-    background: #f5f5f5;
+    padding: 10px;
     font-family: Arial, sans-serif;
-}
-
-canvas {
-    display: block;
-}
-
-#info {
-    position: fixed;
-    top: 15px;
-    left: 15px;
     background: white;
-    padding: 12px 18px;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px #0002;
-    z-index: 10;
-    font-weight: bold;
+    color: black;
 }
 
-#controles {
+/* CARRETERA SUPERIOR */
+
+.carretera {
+    height: 245px;
+    background: #aaa;
+    border: 2px solid black;
+    transform: skew(-5deg);
+    position: relative;
+    margin: 15px 15px 25px;
+    overflow: hidden;
+}
+
+.lineas {
+    position: absolute;
+    top: 40%;
+    width: 110%;
+    left: -5%;
+}
+
+.lineas div {
+    height: 6px;
+    background: yellow;
+    margin-bottom: 30px;
+}
+
+.auto {
+    position: absolute;
+    width: 145px;
+    height: 32px;
+    border: 5px solid black;
+}
+
+.auto:before,
+.auto:after {
+    content: "";
+    position: absolute;
+    background: black;
+    width: 42px;
+    height: 10px;
+    top: -12px;
+}
+
+.auto:before { left: 0; }
+.auto:after { right: 0; }
+
+.verde { background: #00ed00; top: 30px; left: 35px; }
+.azul { background: blue; top: 45px; right: 18%; }
+.rojo { background: red; bottom: 45px; left: 15%; }
+.naranja { background: #ff7000; bottom: 30px; right: 5%; }
+
+.crear {
+    position: absolute;
+    top: 18%;
+    left: 30%;
+    width: 40%;
+    background: red;
+    color: white;
+    border: 2px solid black;
+    padding: 10px;
+    text-align: center;
+    transform: skew(5deg);
+    cursor: pointer;
+}
+
+.crear .titulo {
+    font-size: 35px;
+}
+
+.crear .subtitulo {
+    font-size: 23px;
+}
+
+/* BUSCADOR */
+
+.busqueda {
+    border: 2px solid black;
+    margin: 20px auto;
+    max-width: 900px;
+    padding: 18px;
+}
+
+.busqueda input {
+    border: none;
+    outline: none;
+    width: 100%;
+    font-size: 28px;
+    text-align: center;
+}
+
+.descripcion {
+    text-align: center;
+    font-size: 27px;
+    margin: 25px 0;
+}
+
+/* CUADROS */
+
+.contenedor {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 25px 20px;
+    max-width: 1100px;
+    margin: auto;
+}
+
+.cuadro {
+    background: #fff000;
+    border: 2px solid black;
+    min-height: 88px;
+    text-align: center;
+    cursor: pointer;
+    padding: 7px 2px 3px;
+    overflow: hidden;
+}
+
+.nombre {
+    font-size: clamp(17px, 3vw, 31px);
+    white-space: nowrap;
+}
+
+.estrellas {
+    font-size: 27px;
+    line-height: 27px;
+    white-space: nowrap;
+}
+
+.roja {
+    color: red;
+    -webkit-text-stroke: 1px black;
+}
+
+.blanca {
+    color: white;
+    -webkit-text-stroke: 1px black;
+}
+
+.cuadro:hover {
+    background: #ffdf00;
+    transform: scale(1.03);
+}
+
+/* VENTANA DE MENCIONES */
+
+#ventana {
+    display: none;
     position: fixed;
-    bottom: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: white;
-    padding: 12px 20px;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px #0002;
     z-index: 10;
-    font-size: 14px;
+    inset: 0;
+    background: rgba(0,0,0,.7);
+    padding: 20px;
+    overflow-y: auto;
+}
+
+.contenido {
+    background: white;
+    border: 2px solid black;
+    max-width: 600px;
+    margin: 40px auto;
+    padding: 20px;
+}
+
+.cerrar {
+    background: red;
+    color: white;
+    border: 0;
+    padding: 10px 20px;
+    font-size: 18px;
+    cursor: pointer;
+}
+
+#listaMenciones {
+    font-size: 19px;
+    padding: 10px;
+}
+
+.mencion {
+    background: #eee;
+    padding: 12px;
+    margin: 10px 0;
+    border: 1px solid #aaa;
+}
+
+@media(max-width: 600px) {
+    .contenedor {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px 10px;
+    }
+
+    .carretera {
+        height: 190px;
+        margin: 10px 5px 20px;
+    }
+
+    .auto {
+        width: 85px;
+        height: 25px;
+    }
+
+    .crear {
+        left: 24%;
+        width: 52%;
+    }
+
+    .crear .titulo {
+        font-size: 21px;
+    }
+
+    .crear .subtitulo {
+        font-size: 14px;
+    }
+
+    .descripcion {
+        font-size: 20px;
+    }
+
+    .busqueda input {
+        font-size: 19px;
+    }
+
+    .cuadro {
+        min-height: 70px;
+    }
+
+    .estrellas {
+        font-size: 19px;
+    }
 }
 </style>
 </head>
 
 <body>
 
-<div id="info">
-    Maya Agario<br>
-    <span id="masa">Masa: 100</span>
+<!-- CARRETERA -->
+
+<div class="carretera">
+
+    <div class="lineas">
+        <div></div>
+        <div></div>
+    </div>
+
+    <div class="auto verde"></div>
+    <div class="auto azul"></div>
+    <div class="auto rojo"></div>
+    <div class="auto naranja"></div>
+
+    <div class="crear" onclick="crearNombre()">
+        <div class="titulo">Crear nombre:</div>
+        <div class="subtitulo">
+            su mencion aparecera<br>
+            en esta pagina principal
+        </div>
+    </div>
+
 </div>
 
-<div id="controles">
-    ESPACIO = DIVIDIR &nbsp; | &nbsp; MANTENER W = LANZAR BOLITAS
+<!-- BUSCADOR -->
+
+<div class="busqueda">
+    <input
+        type="text"
+        id="buscador"
+        placeholder="Busca un nombre a ver si tiene menciones, o cree uno"
+        oninput="mostrarCuadros()">
 </div>
 
-<canvas id="game"></canvas>
+<div class="descripcion">
+    Ultimos 30 cuadros con mas menciones,<br>
+    As click en un cuadro para ver sus menciones
+</div>
 
-<script src="/socket.io/socket.io.js"></script>
+<!-- CUADROS -->
+
+<div class="contenedor" id="cuadros"></div>
+
+<!-- VENTANA -->
+
+<div id="ventana">
+    <div class="contenido">
+
+        <h2 id="tituloVentana">Menciones</h2>
+
+        <div id="listaMenciones"></div>
+
+        <button class="cerrar" onclick="cerrarVentana()">
+            Cerrar
+        </button>
+
+    </div>
+</div>
 
 <script>
 
-const socket = io();
+// DATOS INICIALES
 
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
+const ejemplos = [
+    "C455hg", "Cytrrrtu", "Cttttrrrr", "ertweww", "erterrwe",
+    "6y6566y", "j5wqi5h", "Cqhajy", "ertwilf", "o86w5w",
+    "6keqqhq", "jke6e6kk", "w5i5hw6", "ieiggq5", "6uwttr7t",
+    "ab456cd", "mundo123", "carro456", "persona77", "abc987",
+    "casa123", "colombia5", "xyz456", "prueba99", "nombre55",
+    "auto2026", "calle123", "usuario8", "ejemplo7", "nuevo123"
+];
 
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
+let datos = JSON.parse(localStorage.getItem("misMenciones"));
 
-let players = {};
-let foods = [];
-let ejected = [];
+if (!datos) {
+    datos = ejemplos.map((nombre, i) => ({
+        nombre: nombre,
+        menciones: ["Mención de ejemplo " + (i + 1)],
+        estrellas: 3
+    }));
 
-let myId = null;
-
-let mouse = {
-    x: canvas.width / 2,
-    y: canvas.height / 2
-};
-
-let camera = {
-    x: 3000,
-    y: 3000
-};
-
-let scale = 1;
-
-// CONTROL DE W
-let wPressed = false;
-let ejectTimer = null;
-
-function resize() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    guardar();
 }
 
-window.addEventListener("resize", resize);
+// GUARDAR DATOS
 
-socket.on("connect", () => {
-    myId = socket.id;
-
-    const name = prompt("Escribe tu nombre") || "Jugador";
-
-    socket.emit("setName", name);
-});
-
-socket.on("currentPlayers", data => {
-    players = data;
-});
-
-socket.on("newPlayer", player => {
-    players[player.id] = player;
-});
-
-socket.on("playerDisconnected", id => {
-    delete players[id];
-});
-
-socket.on("gameState", data => {
-    players = data.players || {};
-    foods = data.foods || [];
-    ejected = data.ejected || [];
-});
-
-// MOVIMIENTO DEL MOUSE
-canvas.addEventListener("mousemove", event => {
-    mouse.x = event.clientX;
-    mouse.y = event.clientY;
-});
-
-// DETENER W
-function stopEjecting() {
-    wPressed = false;
-
-    if (ejectTimer !== null) {
-        clearInterval(ejectTimer);
-        ejectTimer = null;
-    }
+function guardar() {
+    localStorage.setItem("misMenciones", JSON.stringify(datos));
 }
 
-// CONTROLES DEL TECLADO
-window.addEventListener("keydown", event => {
+// MOSTRAR CUADROS
 
-    if (event.code === "Space") {
-        event.preventDefault();
+function mostrarCuadros() {
 
-        if (!event.repeat) {
-            socket.emit("split");
+    const contenedor = document.getElementById("cuadros");
+    const busqueda = document.getElementById("buscador").value.toLowerCase();
+
+    contenedor.innerHTML = "";
+
+    let lista = [...datos];
+
+    lista.sort((a,b) => b.menciones.length - a.menciones.length);
+
+    lista = lista.slice(0,30);
+
+    lista = lista.filter(item =>
+        item.nombre.toLowerCase().includes(busqueda)
+    );
+
+    lista.forEach(item => {
+
+        let cuadro = document.createElement("div");
+        cuadro.className = "cuadro";
+
+        let nombre = document.createElement("div");
+        nombre.className = "nombre";
+        nombre.textContent = item.nombre;
+
+        let estrellas = document.createElement("div");
+        estrellas.className = "estrellas";
+
+        for (let i = 1; i <= 5; i++) {
+
+            let estrella = document.createElement("span");
+
+            estrella.textContent = "★";
+            estrella.className = i <= item.estrellas ? "roja" : "blanca";
+
+            estrellas.appendChild(estrella);
         }
+
+        cuadro.appendChild(nombre);
+        cuadro.appendChild(estrellas);
+
+        cuadro.onclick = () => verMenciones(item.nombre);
+
+        contenedor.appendChild(cuadro);
+
+    });
+}
+
+// CREAR NOMBRE
+
+function crearNombre() {
+
+    let nombre = prompt("Escriba el nombre que desea crear:");
+
+    if (!nombre || !nombre.trim()) return;
+
+    nombre = nombre.trim();
+
+    let existente = datos.find(
+        item => item.nombre.toLowerCase() === nombre.toLowerCase()
+    );
+
+    if (existente) {
+        alert("Ese nombre ya existe.");
+        return;
     }
 
-    if (event.key.toLowerCase() === "w") {
+    let texto = prompt("Escriba su mención:");
 
-        event.preventDefault();
+    if (!texto || !texto.trim()) return;
 
-        if (!wPressed) {
-
-            wPressed = true;
-
-            // Lanzar inmediatamente
-            socket.emit("ejectMass");
-
-            // Seguir lanzando mientras se mantenga W
-            ejectTimer = setInterval(() => {
-
-                if (wPressed) {
-                    socket.emit("ejectMass");
-                }
-
-            }, 130);
-        }
-    }
-});
-
-// SOLTAR W
-window.addEventListener("keyup", event => {
-
-    if (event.key.toLowerCase() === "w") {
-        stopEjecting();
-    }
-});
-
-// DETENER SI SE PIERDE EL FOCO DE LA VENTANA
-window.addEventListener("blur", stopEjecting);
-
-// ENVIAR MOVIMIENTO
-setInterval(() => {
-
-    if (!myId || !players[myId]) return;
-
-    socket.emit("playerMovement", {
-        x: camera.x + (mouse.x - canvas.width / 2) / scale,
-        y: camera.y + (mouse.y - canvas.height / 2) / scale
+    datos.unshift({
+        nombre: nombre,
+        menciones: [texto.trim()],
+        estrellas: 3
     });
 
-}, 40);
+    guardar();
+    mostrarCuadros();
 
-function getRadius(mass) {
-    return Math.sqrt(mass) * 4;
+    alert("Su nombre y mención fueron agregados.");
+
 }
 
-// CUADRÍCULA
-function drawGrid() {
+// VER MENCIONES
 
-    const gridSize = 50;
+function verMenciones(nombre) {
 
-    ctx.strokeStyle = "#e5e5e5";
-    ctx.lineWidth = 1;
+    let item = datos.find(x => x.nombre === nombre);
 
-    const left = camera.x - canvas.width / (2 * scale);
-    const top = camera.y - canvas.height / (2 * scale);
+    if (!item) return;
 
-    const right = camera.x + canvas.width / (2 * scale);
-    const bottom = camera.y + canvas.height / (2 * scale);
+    document.getElementById("tituloVentana").textContent =
+        "Menciones de: " + nombre;
 
-    for (
-        let x = Math.floor(left / gridSize) * gridSize;
-        x < right;
-        x += gridSize
-    ) {
-        ctx.beginPath();
-        ctx.moveTo(x, top);
-        ctx.lineTo(x, bottom);
-        ctx.stroke();
-    }
+    let lista = document.getElementById("listaMenciones");
 
-    for (
-        let y = Math.floor(top / gridSize) * gridSize;
-        y < bottom;
-        y += gridSize
-    ) {
-        ctx.beginPath();
-        ctx.moveTo(left, y);
-        ctx.lineTo(right, y);
-        ctx.stroke();
-    }
+    lista.innerHTML = "";
+
+    item.menciones.forEach(texto => {
+
+        let div = document.createElement("div");
+        div.className = "mencion";
+        div.textContent = texto;
+
+        lista.appendChild(div);
+
+    });
+
+    let boton = document.createElement("button");
+    boton.textContent = "Agregar otra mención";
+    boton.style.padding = "12px";
+    boton.style.marginTop = "10px";
+    boton.onclick = () => agregarMencion(nombre);
+
+    lista.appendChild(boton);
+
+    document.getElementById("ventana").style.display = "block";
 }
 
-// DIBUJAR JUGADORES
-function drawCell(cell, color, name) {
+// AGREGAR MENCION
 
-    const r = getRadius(cell.mass);
+function agregarMencion(nombre) {
 
-    ctx.beginPath();
-    ctx.arc(cell.x, cell.y, r, 0, Math.PI * 2);
+    let texto = prompt("Escriba su nueva mención:");
 
-    ctx.fillStyle = color;
-    ctx.fill();
+    if (!texto || !texto.trim()) return;
 
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = "#ffffff";
-    ctx.stroke();
+    let item = datos.find(x => x.nombre === nombre);
 
-    if (r > 15) {
+    item.menciones.push(texto.trim());
 
-        ctx.fillStyle = "white";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
+    guardar();
+    mostrarCuadros();
+    verMenciones(nombre);
 
-        ctx.font = `bold ${Math.max(12, r / 3)}px Arial`;
-
-        if (name) {
-            ctx.fillText(name, cell.x, cell.y);
-        }
-    }
 }
 
-// COMIDA
-function drawFood() {
+// CERRAR
 
-    for (const food of foods) {
-
-        ctx.beginPath();
-        ctx.arc(food.x, food.y, food.radius, 0, Math.PI * 2);
-
-        ctx.fillStyle = food.color;
-        ctx.fill();
-    }
+function cerrarVentana() {
+    document.getElementById("ventana").style.display = "none";
 }
 
-// BOLITAS LANZADAS
-function drawEjected() {
+// INICIAR
 
-    for (const ball of ejected) {
-
-        // Tamaño calculado según la masa
-        const r = ball.mass
-            ? getRadius(ball.mass)
-            : 9;
-
-        ctx.beginPath();
-        ctx.arc(ball.x, ball.y, r, 0, Math.PI * 2);
-
-        ctx.fillStyle = ball.color || "#888888";
-        ctx.fill();
-
-        // Borde blanco estilo Agar.io
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = "#ffffff";
-        ctx.stroke();
-    }
-}
-
-// DIBUJAR TODOS LOS JUGADORES
-function drawPlayers() {
-
-    for (const id in players) {
-
-        const player = players[id];
-
-        for (const cell of player.cells) {
-
-            drawCell(
-                cell,
-                player.color,
-                player.name
-            );
-        }
-    }
-}
-
-// CÁMARA
-function updateCamera() {
-
-    const player = players[myId];
-
-    if (!player || !player.cells || !player.cells.length) return;
-
-    let totalMass = 0;
-    let centerX = 0;
-    let centerY = 0;
-
-    for (const cell of player.cells) {
-
-        totalMass += cell.mass;
-
-        centerX += cell.x * cell.mass;
-        centerY += cell.y * cell.mass;
-    }
-
-    camera.x = centerX / totalMass;
-    camera.y = centerY / totalMass;
-
-    scale = Math.max(
-        0.35,
-        Math.min(1, 1.5 / Math.pow(totalMass / 100, 0.12))
-    );
-
-    document.getElementById("masa").textContent =
-        "Masa: " + Math.floor(totalMass);
-}
-
-// RENDERIZADO
-function render() {
-
-    requestAnimationFrame(render);
-
-    updateCamera();
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-    ctx.fillStyle = "#f5f5f5";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    ctx.setTransform(
-        scale,
-        0,
-        0,
-        scale,
-        canvas.width / 2 - camera.x * scale,
-        canvas.height / 2 - camera.y * scale
-    );
-
-    drawGrid();
-    drawFood();
-    drawEjected();
-    drawPlayers();
-
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-}
-
-render();
+mostrarCuadros();
 
 </script>
 
