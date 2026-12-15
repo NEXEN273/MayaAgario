@@ -92,7 +92,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIR CON ESPACIO HASTA 6 BOLAS
+    // DIVIDIR UNA SOLA BOLA POR CADA ESPACIO
     socket.on("split", () => {
 
         const player = players[socket.id];
@@ -100,42 +100,49 @@ io.on("connection", socket => {
 
         if (player.cells.length >= MAX_CELLS) return;
 
-        const newCells = [];
         const now = Date.now();
+
+        // Buscar una bola que todavía pueda dividirse
+        let selectedCell = null;
 
         for (const cell of player.cells) {
 
-            if (player.cells.length + newCells.length >= MAX_CELLS) {
+            if (cell.mass >= 20) {
+                selectedCell = cell;
                 break;
             }
-
-            if (cell.mass < 20) continue;
-
-            const angle = Math.atan2(
-                player.target.y - cell.y,
-                player.target.x - cell.x
-            );
-
-            const newMass = cell.mass / 2;
-
-            cell.mass = newMass;
-
-            cell.mergeAt = now + MERGE_TIME;
-
-            newCells.push({
-                x: cell.x + Math.cos(angle) * radius(newMass) * 2,
-                y: cell.y + Math.sin(angle) * radius(newMass) * 2,
-                mass: newMass,
-                vx: Math.cos(angle) * 18,
-                vy: Math.sin(angle) * 18,
-                mergeAt: now + MERGE_TIME
-            });
         }
 
-        player.cells.push(...newCells);
+        if (!selectedCell) return;
+
+        const cell = selectedCell;
+
+        const angle = Math.atan2(
+            player.target.y - cell.y,
+            player.target.x - cell.x
+        );
+
+        const newMass = cell.mass / 2;
+
+        // Dividir masa
+        cell.mass = newMass;
+
+        // Tiempo independiente para esta pareja
+        cell.mergeAt = now + MERGE_TIME;
+
+        const newCell = {
+            x: cell.x + Math.cos(angle) * radius(newMass) * 2,
+            y: cell.y + Math.sin(angle) * radius(newMass) * 2,
+            mass: newMass,
+            vx: Math.cos(angle) * 18,
+            vy: Math.sin(angle) * 18,
+            mergeAt: now + MERGE_TIME
+        };
+
+        player.cells.push(newCell);
     });
 
-    // EXPULSAR BOLITAS CON W SIN PERDER MASA
+    // EXPULSAR BOLITAS CON W
     socket.on("ejectMass", () => {
 
         const player = players[socket.id];
@@ -156,8 +163,6 @@ io.on("connection", socket => {
                 player.target.y - cell.y,
                 player.target.x - cell.x
             );
-
-            // NO SE RESTA MASA AL JUGADOR
 
             ejected.push({
                 x: cell.x + Math.cos(angle) * radius(cell.mass) * 2,
@@ -216,8 +221,7 @@ setInterval(() => {
             cell.y = Math.max(0, Math.min(MAP_SIZE, cell.y));
         }
 
-        // EVITAR QUE LAS BOLAS SE ATRAVIESEN
-        // Y FUSIONAR DESPUÉS DE 10 SEGUNDOS
+        // EVITAR QUE LAS BOLAS SE ATRAVIESEN Y FUSIONAR
         for (let i = 0; i < player.cells.length; i++) {
 
             for (let j = i + 1; j < player.cells.length; j++) {
@@ -315,7 +319,6 @@ setInterval(() => {
         }
 
         // COMER BOLITAS EXPULSADAS
-        // AHORA TAMBIÉN PUEDES COMER TUS PROPIAS BOLITAS
         for (const cell of player.cells) {
 
             for (let i = ejected.length - 1; i >= 0; i--) {
@@ -357,7 +360,6 @@ setInterval(() => {
         ejected.splice(0, ejected.length - 500);
     }
 
-    // ENVIAR ESTADO A TODOS LOS JUGADORES
     io.emit("gameState", {
         players,
         foods,
