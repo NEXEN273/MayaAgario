@@ -92,7 +92,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIR UNA SOLA BOLA POR CADA ESPACIO
+    // DIVISIÓN TIPO AGAR.IO
     socket.on("split", () => {
 
         const player = players[socket.id];
@@ -102,44 +102,43 @@ io.on("connection", socket => {
 
         const now = Date.now();
 
-        // Buscar una bola que todavía pueda dividirse
-        let selectedCell = null;
+        const originalCells = [...player.cells];
 
-        for (const cell of player.cells) {
+        // Dividir primero las bolas más grandes
+        originalCells.sort((a, b) => b.mass - a.mass);
 
-            if (cell.mass >= 20) {
-                selectedCell = cell;
-                break;
-            }
+        for (const cell of originalCells) {
+
+            if (player.cells.length >= MAX_CELLS) break;
+
+            if (!player.cells.includes(cell)) continue;
+
+            if (cell.mass < 20) continue;
+
+            const angle = Math.atan2(
+                player.target.y - cell.y,
+                player.target.x - cell.x
+            );
+
+            const newMass = cell.mass / 2;
+            const newRadius = radius(newMass);
+
+            // Dividir masa
+            cell.mass = newMass;
+            cell.mergeAt = now + MERGE_TIME;
+
+            // Crear nueva bola
+            const newCell = {
+                x: cell.x + Math.cos(angle) * newRadius,
+                y: cell.y + Math.sin(angle) * newRadius,
+                mass: newMass,
+                vx: Math.cos(angle) * 28,
+                vy: Math.sin(angle) * 28,
+                mergeAt: now + MERGE_TIME
+            };
+
+            player.cells.push(newCell);
         }
-
-        if (!selectedCell) return;
-
-        const cell = selectedCell;
-
-        const angle = Math.atan2(
-            player.target.y - cell.y,
-            player.target.x - cell.x
-        );
-
-        const newMass = cell.mass / 2;
-
-        // Dividir masa
-        cell.mass = newMass;
-
-        // Tiempo independiente para esta pareja
-        cell.mergeAt = now + MERGE_TIME;
-
-        const newCell = {
-            x: cell.x + Math.cos(angle) * radius(newMass) * 2,
-            y: cell.y + Math.sin(angle) * radius(newMass) * 2,
-            mass: newMass,
-            vx: Math.cos(angle) * 18,
-            vy: Math.sin(angle) * 18,
-            mergeAt: now + MERGE_TIME
-        };
-
-        player.cells.push(newCell);
     });
 
     // EXPULSAR BOLITAS CON W
@@ -221,7 +220,8 @@ setInterval(() => {
             cell.y = Math.max(0, Math.min(MAP_SIZE, cell.y));
         }
 
-        // EVITAR QUE LAS BOLAS SE ATRAVIESEN Y FUSIONAR
+        // EVITAR QUE LAS BOLAS SE ATRAVIESEN
+        // Y FUSIONAR DESPUÉS DE 10 SEGUNDOS
         for (let i = 0; i < player.cells.length; i++) {
 
             for (let j = i + 1; j < player.cells.length; j++) {
@@ -360,6 +360,7 @@ setInterval(() => {
         ejected.splice(0, ejected.length - 500);
     }
 
+    // ENVIAR ESTADO
     io.emit("gameState", {
         players,
         foods,
@@ -371,3 +372,4 @@ setInterval(() => {
 server.listen(PORT, () => {
     console.log("MayaAgario funcionando en el puerto " + PORT);
 });
+Una aclaración: esta versión mejora el impulso y la separación, pero todavía no reproduce toda la física exacta del Agar.io original.
