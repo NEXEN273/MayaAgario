@@ -109,7 +109,6 @@ io.on("connection", socket => {
                 break;
             }
 
-            // AHORA PERMITE DIVIDIR BOLAS DE 20 DE MASA
             if (cell.mass < 20) continue;
 
             const angle = Math.atan2(
@@ -136,7 +135,7 @@ io.on("connection", socket => {
         player.cells.push(...newCells);
     });
 
-    // EXPULSAR MASA CON W
+    // EXPULSAR BOLITAS CON W SIN PERDER MASA
     socket.on("ejectMass", () => {
 
         const player = players[socket.id];
@@ -158,7 +157,7 @@ io.on("connection", socket => {
                 player.target.x - cell.x
             );
 
-            cell.mass -= 12;
+            // NO SE RESTA MASA AL JUGADOR
 
             ejected.push({
                 x: cell.x + Math.cos(angle) * radius(cell.mass) * 2,
@@ -218,7 +217,7 @@ setInterval(() => {
         }
 
         // EVITAR QUE LAS BOLAS SE ATRAVIESEN
-        // Y MANTENERLAS PEGADAS POR LOS BORDES
+        // Y FUSIONAR DESPUÉS DE 10 SEGUNDOS
         for (let i = 0; i < player.cells.length; i++) {
 
             for (let j = i + 1; j < player.cells.length; j++) {
@@ -253,17 +252,43 @@ setInterval(() => {
                     b.y += ny * overlap / 2;
                 }
 
-                // FUSIONAR DESPUÉS DE 10 SEGUNDOS
+                // FUSIÓN LENTA
                 if (
                     now >= a.mergeAt &&
                     now >= b.mergeAt &&
-                    distance <= minDistance + 8
+                    distance < minDistance * 2.5
                 ) {
 
-                    a.mass += b.mass;
+                    const nx = dx / distance;
+                    const ny = dy / distance;
 
-                    player.cells.splice(j, 1);
-                    j--;
+                    const mergeSpeed = 0.5;
+
+                    a.x += nx * mergeSpeed;
+                    a.y += ny * mergeSpeed;
+
+                    b.x -= nx * mergeSpeed;
+                    b.y -= ny * mergeSpeed;
+
+                    if (distance <= minDistance + 1) {
+
+                        const totalMass = a.mass + b.mass;
+
+                        a.x = (
+                            a.x * a.mass +
+                            b.x * b.mass
+                        ) / totalMass;
+
+                        a.y = (
+                            a.y * a.mass +
+                            b.y * b.mass
+                        ) / totalMass;
+
+                        a.mass = totalMass;
+
+                        player.cells.splice(j, 1);
+                        j--;
+                    }
                 }
             }
         }
@@ -290,13 +315,12 @@ setInterval(() => {
         }
 
         // COMER BOLITAS EXPULSADAS
+        // AHORA TAMBIÉN PUEDES COMER TUS PROPIAS BOLITAS
         for (const cell of player.cells) {
 
             for (let i = ejected.length - 1; i >= 0; i--) {
 
                 const ball = ejected[i];
-
-                if (ball.owner === id) continue;
 
                 const dx = cell.x - ball.x;
                 const dy = cell.y - ball.y;
@@ -304,7 +328,7 @@ setInterval(() => {
                 if (
                     cell.mass > ball.mass * 1.2 &&
                     Math.sqrt(dx * dx + dy * dy) <
-                    radius(cell.mass)
+                    radius(cell.mass) + 5
                 ) {
 
                     cell.mass += ball.mass;
