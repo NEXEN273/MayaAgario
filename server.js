@@ -17,7 +17,6 @@ const MERGE_TIME = 10000;
 let players = {};
 let foods = [];
 let ejected = [];
-
 let nextCellId = 1;
 
 function randomPosition() {
@@ -29,6 +28,11 @@ function randomPosition() {
 
 function radius(mass) {
     return Math.sqrt(mass) * 4;
+}
+
+// IDENTIFICADOR DE CADA PAREJA DE BOLAS
+function pairKey(a, b) {
+    return [a, b].sort((x, y) => x - y).join("_");
 }
 
 function createFood() {
@@ -43,48 +47,6 @@ function createFood() {
     };
 }
 
-// BUSCAR SI DOS BOLAS PUEDEN FUSIONARSE
-function findMergePair(player, idA, idB) {
-    return player.mergePairs.find(pair =>
-        (pair.a === idA && pair.b === idB) ||
-        (pair.a === idB && pair.b === idA)
-    );
-}
-
-// TRANSFERIR LOS VÍNCULOS DE FUSIÓN
-function transferMergePairs(player, keepId, removeId) {
-
-    const transferred = [];
-
-    for (const pair of player.mergePairs) {
-
-        let a = pair.a;
-        let b = pair.b;
-
-        if (a === removeId) a = keepId;
-        if (b === removeId) b = keepId;
-
-        if (a === b) continue;
-
-        const existing = transferred.find(p =>
-            (p.a === a && p.b === b) ||
-            (p.a === b && p.b === a)
-        );
-
-        if (existing) {
-            existing.at = Math.max(existing.at, pair.at);
-        } else {
-            transferred.push({
-                a,
-                b,
-                at: pair.at
-            });
-        }
-    }
-
-    player.mergePairs = transferred;
-}
-
 for (let i = 0; i < 1200; i++) {
     foods.push(createFood());
 }
@@ -93,15 +55,13 @@ io.on("connection", socket => {
 
     const p = randomPosition();
 
-    const initialCellId = nextCellId++;
-
     players[socket.id] = {
         id: socket.id,
         name: "Jugador",
         color: `hsl(${Math.random() * 360},75%,55%)`,
 
         cells: [{
-            id: initialCellId,
+            id: nextCellId++,
             x: p.x,
             y: p.y,
             mass: 100,
@@ -109,7 +69,7 @@ io.on("connection", socket => {
             vy: 0
         }],
 
-        mergePairs: [],
+        mergeLocks: {},
         target: p
     };
 
@@ -117,7 +77,6 @@ io.on("connection", socket => {
     socket.broadcast.emit("newPlayer", players[socket.id]);
 
     socket.on("setName", name => {
-
         if (!players[socket.id]) return;
 
         players[socket.id].name =
@@ -155,13 +114,11 @@ io.on("connection", socket => {
 
         for (const cell of player.cells) {
 
-            if (
-                player.cells.length + newCells.length >= MAX_CELLS
-            ) {
+            if (player.cells.length + newCells.length >= MAX_CELLS) {
                 break;
             }
 
-            if (cell.mass < 25) continue;
+            if (cell.mass < 20) continue;
 
             const angle = Math.atan2(
                 player.target.y - cell.y,
@@ -172,23 +129,24 @@ io.on("connection", socket => {
 
             cell.mass = newMass;
 
-            const newId = nextCellId++;
+            const newCell = {
+                id: nextCellId++,
 
-            // CADA DIVISIÓN TIENE SU PROPIO TIEMPO
-            player.mergePairs.push({
-                a: cell.id,
-                b: newId,
-                at: now + MERGE_TIME
-            });
-
-            newCells.push({
-                id: newId,
                 x: cell.x + Math.cos(angle) * radius(newMass) * 2,
                 y: cell.y + Math.sin(angle) * radius(newMass) * 2,
+
                 mass: newMass,
+
                 vx: Math.cos(angle) * 18,
                 vy: Math.sin(angle) * 18
-            });
+            };
+
+            // SOLO ESTA PAREJA ESPERA 10 SEGUNDOS
+            const key = pairKey(cell.id, newCell.id);
+
+            player.mergeLocks[key] = now + MERGE_TIME;
+
+            newCells.push(newCell);
         }
 
         player.cells.push(...newCells);
@@ -232,9 +190,7 @@ io.on("connection", socket => {
     });
 
     socket.on("disconnect", () => {
-
         delete players[socket.id];
-
         io.emit("playerDisconnected", socket.id);
     });
 });
@@ -277,7 +233,7 @@ setInterval(() => {
             cell.y = Math.max(0, Math.min(MAP_SIZE, cell.y));
         }
 
-        // COLISIONES Y FUSIONES INDIVIDUALES
+        // COLISIONES Y FUSIÓN LENTA
         for (let i = 0; i < player.cells.length; i++) {
 
             for (let j = i + 1; j < player.cells.length; j++) {
@@ -296,45 +252,78 @@ setInterval(() => {
                     distance = 1;
                 }
 
-                const minDistance =
-                    radius(a.mass) + radius(b.mass);
+                const nx = dx / distance;
+                const ny = dy / distance;
 
-                // BUSCAR EL TIEMPO DE FUSIÓN DE ESTA PAREJA
-                const mergePair = findMergePair(
-                    player,
-                    a.id,
-                    b.id
-                );
+                const minDistance = radius(a.mass) + radius(b.mass);
 
-                // FUSIONAR SOLAMENTE ESTA PAREJA
-                if (
-                    mergePair &&
-                    now >= mergePair.at &&
-                    distance <= minDistance + 8
-                ) {
+                const key = pairKey(a.id, b.id);
 
-                    a.mass += b.mass;
+                const lockedUntil = player.mergeLocks[key] || 0;
 
-                    // CONSERVAR LOS TIEMPOS DE LAS OTRAS DIVISIONES
-                    transferMergePairs(
-                        player,
-                        a.id,
-                        b.id
-                    );
+                const canMerge = now >= lockedUntil;
 
-                    player.cells.splice(j, 1);
-                    j--;
+                if (canMerge && distance < minDistance * 2.5) {
 
-                    continue;
-                }
+                    // VELOCIDAD DE ATRACCIÓN LENTA
+                    const mergeSpeed = 0.5;
 
-                // EVITAR QUE LAS BOLAS SE ATRAVIESEN
-                if (distance < minDistance) {
+                    a.x += nx * mergeSpeed;
+                    a.y += ny * mergeSpeed;
 
+                    b.x -= nx * mergeSpeed;
+                    b.y -= ny * mergeSpeed;
+
+                    // FUSIONAR CUANDO LAS BOLAS SE TOCAN
+                    if (distance <= minDistance + 1) {
+
+                        const totalMass = a.mass + b.mass;
+
+                        a.x = (
+                            a.x * a.mass +
+                            b.x * b.mass
+                        ) / totalMass;
+
+                        a.y = (
+                            a.y * a.mass +
+                            b.y * b.mass
+                        ) / totalMass;
+
+                        a.mass = totalMass;
+
+                        // CONSERVAR LOS TIEMPOS DE OTRAS PAREJAS
+                        for (const other of player.cells) {
+
+                            if (other.id === a.id || other.id === b.id) {
+                                continue;
+                            }
+
+                            const keyA = pairKey(a.id, other.id);
+                            const keyB = pairKey(b.id, other.id);
+
+                            const timeA = player.mergeLocks[keyA] || 0;
+                            const timeB = player.mergeLocks[keyB] || 0;
+
+                            const finalTime = Math.max(timeA, timeB);
+
+                            if (finalTime > 0) {
+                                player.mergeLocks[keyA] = finalTime;
+                            }
+
+                            delete player.mergeLocks[keyB];
+                        }
+
+                        delete player.mergeLocks[key];
+
+                        player.cells.splice(j, 1);
+                        j--;
+
+                    }
+
+                } else if (distance < minDistance) {
+
+                    // IMPEDIR QUE SE ATRAVIESEN
                     const overlap = minDistance - distance;
-
-                    const nx = dx / distance;
-                    const ny = dy / distance;
 
                     a.x -= nx * overlap / 2;
                     a.y -= ny * overlap / 2;
