@@ -92,7 +92,7 @@ io.on("connection", socket => {
         };
     });
 
-    // DIVIDIR CON ESPACIO
+    // DIVIDIR CON ESPACIO HASTA 6 BOLAS
     socket.on("split", () => {
 
         const player = players[socket.id];
@@ -109,7 +109,8 @@ io.on("connection", socket => {
                 break;
             }
 
-            if (cell.mass < 70) continue;
+            // AHORA PERMITE DIVIDIR BOLAS DE 20 DE MASA
+            if (cell.mass < 20) continue;
 
             const angle = Math.atan2(
                 player.target.y - cell.y,
@@ -120,7 +121,6 @@ io.on("connection", socket => {
 
             cell.mass = newMass;
 
-            // Las dos bolas esperan 10 segundos
             cell.mergeAt = now + MERGE_TIME;
 
             newCells.push({
@@ -239,7 +239,6 @@ setInterval(() => {
 
                 const minDistance = radius(a.mass) + radius(b.mass);
 
-                // IMPEDIR SUPERPOSICIÓN
                 if (distance < minDistance) {
 
                     const overlap = minDistance - distance;
