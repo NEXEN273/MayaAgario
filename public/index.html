@@ -56,7 +56,7 @@ canvas {
 </div>
 
 <div id="controles">
-    ESPACIO = DIVIDIR &nbsp; | &nbsp; W = LANZAR BOLITAS
+    ESPACIO = DIVIDIR &nbsp; | &nbsp; MANTENER W = LANZAR BOLITAS
 </div>
 
 <canvas id="game"></canvas>
@@ -91,6 +91,10 @@ let camera = {
 
 let scale = 1;
 
+// CONTROL DE W
+let wPressed = false;
+let ejectTimer = null;
+
 function resize() {
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
@@ -119,9 +123,9 @@ socket.on("playerDisconnected", id => {
 });
 
 socket.on("gameState", data => {
-    players = data.players;
-    foods = data.foods;
-    ejected = data.ejected;
+    players = data.players || {};
+    foods = data.foods || [];
+    ejected = data.ejected || [];
 });
 
 // MOVIMIENTO DEL MOUSE
@@ -129,6 +133,16 @@ canvas.addEventListener("mousemove", event => {
     mouse.x = event.clientX;
     mouse.y = event.clientY;
 });
+
+// DETENER W
+function stopEjecting() {
+    wPressed = false;
+
+    if (ejectTimer !== null) {
+        clearInterval(ejectTimer);
+        ejectTimer = null;
+    }
+}
 
 // CONTROLES DEL TECLADO
 window.addEventListener("keydown", event => {
@@ -142,9 +156,38 @@ window.addEventListener("keydown", event => {
     }
 
     if (event.key.toLowerCase() === "w") {
-        socket.emit("ejectMass");
+
+        event.preventDefault();
+
+        if (!wPressed) {
+
+            wPressed = true;
+
+            // Lanzar inmediatamente
+            socket.emit("ejectMass");
+
+            // Seguir lanzando mientras se mantenga W
+            ejectTimer = setInterval(() => {
+
+                if (wPressed) {
+                    socket.emit("ejectMass");
+                }
+
+            }, 130);
+        }
     }
 });
+
+// SOLTAR W
+window.addEventListener("keyup", event => {
+
+    if (event.key.toLowerCase() === "w") {
+        stopEjecting();
+    }
+});
+
+// DETENER SI SE PIERDE EL FOCO DE LA VENTANA
+window.addEventListener("blur", stopEjecting);
 
 // ENVIAR MOVIMIENTO
 setInterval(() => {
@@ -162,6 +205,7 @@ function getRadius(mass) {
     return Math.sqrt(mass) * 4;
 }
 
+// CUADRÍCULA
 function drawGrid() {
 
     const gridSize = 50;
@@ -198,6 +242,7 @@ function drawGrid() {
     }
 }
 
+// DIBUJAR JUGADORES
 function drawCell(cell, color, name) {
 
     const r = getRadius(cell.mass);
@@ -226,6 +271,7 @@ function drawCell(cell, color, name) {
     }
 }
 
+// COMIDA
 function drawFood() {
 
     for (const food of foods) {
@@ -238,18 +284,30 @@ function drawFood() {
     }
 }
 
+// BOLITAS LANZADAS
 function drawEjected() {
 
     for (const ball of ejected) {
 
-        ctx.beginPath();
-        ctx.arc(ball.x, ball.y, 9, 0, Math.PI * 2);
+        // Tamaño calculado según la masa
+        const r = ball.mass
+            ? getRadius(ball.mass)
+            : 9;
 
-        ctx.fillStyle = ball.color;
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, r, 0, Math.PI * 2);
+
+        ctx.fillStyle = ball.color || "#888888";
         ctx.fill();
+
+        // Borde blanco estilo Agar.io
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
     }
 }
 
+// DIBUJAR TODOS LOS JUGADORES
 function drawPlayers() {
 
     for (const id in players) {
@@ -267,11 +325,12 @@ function drawPlayers() {
     }
 }
 
+// CÁMARA
 function updateCamera() {
 
     const player = players[myId];
 
-    if (!player || !player.cells.length) return;
+    if (!player || !player.cells || !player.cells.length) return;
 
     let totalMass = 0;
     let centerX = 0;
@@ -297,6 +356,7 @@ function updateCamera() {
         "Masa: " + Math.floor(totalMass);
 }
 
+// RENDERIZADO
 function render() {
 
     requestAnimationFrame(render);
